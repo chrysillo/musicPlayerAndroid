@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- a pair of quavers -->
+    <path android:fillColor="@color/dark_acc"
+        android:pathData="M44,38L72,32L72,64.5A7,6 0 1,1 67,59L67,44L49,48L49,70.5A7,6 0 1,1 44,65Z" />
+</vector>

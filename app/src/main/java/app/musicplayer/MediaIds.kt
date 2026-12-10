@@ -1,0 +1,69 @@
+package app.musicplayer
+
+/**
+ * Media ids shared by the app's page, the media session and Android Auto. A folder is "d:" and a
+ * track "t:" followed by its document URI, so an id can be resolved without a lookup table and
+ * stays valid across restarts while the folder grant lasts.
+ */
+object MediaIds {
+    const val ROOT = "root"
+    private const val FOLDER = "d:"
+    private const val TRACK = "t:"
+    // Longest id accepted from outside (the page, a controller).
+    const val MAX_LENGTH = 4000
+
+    fun folder(uri: String) = FOLDER + uri
+    fun track(uri: String) = TRACK + uri
+
+    fun isFolder(id: String) = id.startsWith(FOLDER) && id.length > FOLDER.length
+    fun isTrack(id: String) = id.startsWith(TRACK) && id.length > TRACK.length
+
+    /** The document URI inside a folder or track id, or null for the root or anything malformed. */
+    fun uriOf(id: String): String? = when {
+        id.length > MAX_LENGTH -> null
+        isFolder(id) -> id.substring(FOLDER.length)
+        isTrack(id) -> id.substring(TRACK.length)
+        else -> null
+    }
+
+    fun isValid(id: String) = id == ROOT || uriOf(id) != null
+
+    /** A file name without its extension, for a track's title until its tags are read. */
+    fun title(fileName: String): String {
+        val dot = fileName.lastIndexOf('.')
+        return if (dot > 0) fileName.substring(0, dot) else fileName
+    }
+
+    /**
+     * Orders a folder's entries: subfolders first, then files, each by name with numbers compared
+     * by value ("2 Song" before "10 Song") and case ignored.
+     */
+    fun <T> sorted(entries: List<T>, isFolder: (T) -> Boolean, name: (T) -> String): List<T> =
+        entries.sortedWith(compareBy<T> { !isFolder(it) }.thenComparator { a, b -> natural(name(a), name(b)) })
+
+    fun natural(a: String, b: String): Int {
+        var i = 0
+        var j = 0
+        while (i < a.length && j < b.length) {
+            val ca = a[i]
+            val cb = b[j]
+            if (ca.isDigit() && cb.isDigit()) {
+                val si = i
+                val sj = j
+                while (i < a.length && a[i].isDigit()) i++
+                while (j < b.length && b[j].isDigit()) j++
+                val na = a.substring(si, i).trimStart('0')
+                val nb = b.substring(sj, j).trimStart('0')
+                if (na.length != nb.length) return na.length - nb.length
+                val c = na.compareTo(nb)
+                if (c != 0) return c
+            } else {
+                val c = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+                if (c != 0) return c
+                i++
+                j++
+            }
+        }
+        return (a.length - i) - (b.length - j)
+    }
+}

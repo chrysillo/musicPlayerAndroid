@@ -1,0 +1,128 @@
+// DOM helpers, screens, the bottom sheet and the snackbar.
+(function (R) {
+  const $ = (id) => document.getElementById(id);
+  const SVG = 'http://www.w3.org/2000/svg';
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function icon(name) {
+    const s = document.createElementNS(SVG, 'svg');
+    const u = document.createElementNS(SVG, 'use');
+    u.setAttribute('href', '#i-' + name);
+    s.appendChild(u);
+    return s;
+  }
+
+  function iconButton(name, label, run) {
+    const b = el('button', 'icon');
+    b.setAttribute('aria-label', label);
+    b.appendChild(icon(name));
+    b.addEventListener('click', (e) => { e.stopPropagation(); run(); });
+    return b;
+  }
+
+  // One sheet at a time; Back closes it first.
+  let closer = null;
+  function closeTop() {
+    if (!closer) return false;
+    const c = closer;
+    closer = null;
+    c();
+    return true;
+  }
+
+  // items: { label, icon, danger, run }
+  function sheet(title, items) {
+    closeTop();
+    const scrim = el('div', 'scrim');
+    const box = el('div', 'sheet');
+    if (title) box.appendChild(el('p', 'sheet-title', title));
+    items.forEach((it) => {
+      const b = el('button', 'sheet-item' + (it.danger ? ' danger' : ''));
+      if (it.icon) b.appendChild(icon(it.icon));
+      b.appendChild(el('span', null, it.label));
+      b.addEventListener('click', () => { closeTop(); it.run(); });
+      box.appendChild(b);
+    });
+    scrim.appendChild(box);
+    scrim.addEventListener('click', (e) => { if (e.target === scrim) closeTop(); });
+    document.body.appendChild(scrim);
+    closer = () => scrim.remove();
+  }
+
+  let snackTimer = 0;
+  function snack(text) {
+    const s = $('snack');
+    s.textContent = text;
+    s.hidden = false;
+    clearTimeout(snackTimer);
+    snackTimer = setTimeout(() => { s.hidden = true; }, 3500);
+  }
+
+  let current = 'library';
+  function show(name) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === 's-' + name));
+    current = name;
+    document.dispatchEvent(new CustomEvent('screen', { detail: name }));
+  }
+
+  // Holding an element for half a second runs fn; the tap that ends the hold doesn't also count as a click.
+  function onHold(target, fn) {
+    let timer = 0;
+    let start = null;
+    let held = false;
+    const cancel = () => { clearTimeout(timer); timer = 0; };
+    target.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, .grip')) return;
+      held = false;
+      start = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => { held = true; timer = 0; if (navigator.vibrate) navigator.vibrate(15); fn(); }, 500);
+    });
+    target.addEventListener('pointermove', (e) => {
+      if (timer && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => target.addEventListener(t, cancel));
+    target.addEventListener('click', (e) => { if (held) { e.stopImmediatePropagation(); e.preventDefault(); held = false; } }, true);
+    target.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  // A message with an OK button.
+  function alert(title, text) {
+    closeTop();
+    const scrim = el('div', 'scrim center');
+    const box = el('div', 'dialog');
+    box.appendChild(el('p', 'dialog-title', title));
+    if (text) box.appendChild(el('p', 'dialog-text', text));
+    const row = el('div', 'dialog-actions');
+    const ok = el('button', 'text-btn', 'OK');
+    ok.addEventListener('click', closeTop);
+    row.appendChild(ok);
+    box.appendChild(row);
+    scrim.appendChild(box);
+    scrim.addEventListener('click', (e) => { if (e.target === scrim) closeTop(); });
+    document.body.appendChild(scrim);
+    closer = () => scrim.remove();
+  }
+
+  // A square picture for a track or folder: its artwork, or the given icon when it has none.
+  function art(id, fallback) {
+    const box = el('span', 'art');
+    box.appendChild(icon(fallback));
+    if (id) {
+      const img = new Image();
+      img.alt = '';
+      img.loading = 'lazy';
+      img.onload = () => box.classList.add('has');
+      img.src = 'https://art.invalid/' + encodeURIComponent(id);
+      box.appendChild(img);
+    }
+    return box;
+  }
+
+  R.ui = { $, el, icon, iconButton, sheet, closeTop, snack, show, onHold, alert, art, screen: () => current };
+})(window.R = window.R || {});

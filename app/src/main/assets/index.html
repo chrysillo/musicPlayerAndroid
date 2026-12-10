@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Music Player</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4" class="fill"/><circle cx="12" cy="12" r="1.4" class="fill"/><circle cx="12" cy="19" r="1.4" class="fill"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" class="fill"/><rect x="13.5" y="5" width="4" height="14" rx="1" class="fill"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M19 5l-10 7 10 7z" class="fill"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M5 5l10 7-10 7z" class="fill"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M4 7h3.5c2 0 3 1 4.5 3.5S14.5 17 16.5 17H20M4 17h3.5c1.3 0 2.2-.5 3-1.5M13.5 8.5c.8-1 1.7-1.5 3-1.5H20M17 4l3 3-3 3M17 14l3 3-3 3"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M5 11V9a2 2 0 0 1 2-2h12M16 4l3 3-3 3M19 13v2a2 2 0 0 1-2 2H5M8 20l-3-3 3-3"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/></symbol>
+</svg>
+
+<!-- Library: the picked folders, then whatever folder is open -->
+<section class="screen on" id="s-library">
+  <header class="bar">
+    <button class="icon" id="lib-back" aria-label="Back" hidden><svg><use href="#i-back"/></svg></button>
+    <h1 id="lib-title">Music</h1>
+    <button class="icon" id="lib-search" aria-label="Search"><svg><use href="#i-search"/></svg></button>
+    <button class="icon" id="lib-refresh" aria-label="Refresh"><svg><use href="#i-refresh"/></svg></button>
+    <button class="icon" data-go="settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+  </header>
+  <header class="bar search-bar" id="lib-searchbar" hidden>
+    <button class="icon" id="lib-search-close" aria-label="Close search"><svg><use href="#i-back"/></svg></button>
+    <input type="search" id="lib-q" placeholder="Search folders and songs" autocomplete="off" enterkeyhint="search">
+  </header>
+  <div class="body">
+    <ul class="rows" id="lib-results" hidden></ul>
+    <p class="empty muted" id="lib-noresults" hidden>Nothing found.</p>
+    <ul class="rows" id="lib-list"></ul>
+    <div class="empty" id="lib-empty" hidden>
+      <p class="muted" id="lib-empty-text"></p>
+      <button class="btn" id="lib-allow" hidden>Allow access to music</button>
+      <button class="btn" id="lib-choose" hidden><svg><use href="#i-folder"/></svg>Choose music folder</button>
+    </div>
+  </div>
+</section>
+
+<!-- Queue -->
+<section class="screen" id="s-queue">
+  <header class="bar">
+    <h1>Queue</h1>
+    <button class="text-btn" id="q-clear">Clear</button>
+  </header>
+  <div class="body">
+    <ul class="rows" id="q-list"></ul>
+    <p class="empty muted" id="q-empty" hidden>The queue is empty. Tap a track to play it.</p>
+  </div>
+</section>
+
+<!-- Settings -->
+<section class="screen" id="s-settings">
+  <header class="bar">
+    <button class="icon" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h1>Settings</h1>
+  </header>
+  <div class="body">
+    <h2>Music folder</h2>
+    <ul class="rows" id="set-folders"></ul>
+    <p class="muted pad" id="set-none">No music folder chosen yet.</p>
+    <div class="pad">
+      <button class="btn" id="set-choose"><svg><use href="#i-folder"/></svg>Choose music folder</button>
+    </div>
+  </div>
+</section>
+
+<!-- Choosing a music folder: storage first (phone, SD card), then folders with music in them -->
+<section class="screen" id="s-chooser">
+  <header class="bar">
+    <button class="icon" id="ch-back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h1 id="ch-title">Choose music folder</h1>
+  </header>
+  <div class="body">
+    <ul class="rows" id="ch-list"></ul>
+    <p class="empty muted" id="ch-empty" hidden></p>
+  </div>
+  <div class="actions" id="ch-actions">
+    <button class="text-btn" id="ch-add">Add as another folder</button>
+    <button class="btn" id="ch-use">Use this folder</button>
+  </div>
+</section>
+
+<!-- Now playing: the cover fills the background, with the controls over it -->
+<section class="screen" id="s-playing">
+  <div class="np-bg" id="np-bg"></div>
+  <div class="np-main">
+    <span class="np-art" id="np-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="np-art-img"></span>
+    <div class="np-text">
+      <div class="np-title" id="np-title"></div>
+      <div class="np-sub" id="np-sub"></div>
+    </div>
+    <input type="range" class="seek" id="seek" min="0" max="1000" value="0" aria-label="Position">
+    <div class="np-time"><span id="np-pos">0:00</span><span id="np-dur">0:00</span></div>
+    <div class="np-row">
+      <button class="mode" id="np-shuffle" aria-label="Shuffle off" aria-pressed="false"><svg><use href="#i-shuffle"/></svg></button>
+      <button class="icon" id="np-prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+      <button class="icon play" id="np-play" aria-label="Play"><svg><use id="np-play-icon" href="#i-play"/></svg></button>
+      <button class="icon" id="np-next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+      <button class="mode" id="np-repeat" aria-label="Repeat off" aria-pressed="false"><svg><use href="#i-repeat"/></svg><span class="one" id="np-repeat-one" hidden>1</span></button>
+    </div>
+  </div>
+</section>
+
+<!-- Mini player under Library and Queue; tap it for Now playing -->
+<div class="mini" id="mini" hidden>
+  <div class="mini-progress"><div id="mini-progress"></div></div>
+  <div class="mini-row">
+    <span class="mini-art" id="mini-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="mini-art-img"></span>
+    <div class="mini-text">
+      <div class="mini-title" id="mini-title"></div>
+      <div class="mini-sub muted" id="mini-sub"></div>
+    </div>
+    <button class="icon" id="mini-play" aria-label="Play"><svg><use id="mini-play-icon" href="#i-play"/></svg></button>
+    <button class="icon" id="mini-next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+  </div>
+</div>
+
+<!-- Tabs -->
+<nav class="tabs" id="tabs">
+  <button class="tab on" data-tab="library"><svg><use href="#i-folder"/></svg><span>Library</span></button>
+  <button class="tab" data-tab="playing" id="tab-playing" hidden><svg><use href="#i-play"/></svg><span>Playing</span></button>
+  <button class="tab" data-tab="queue"><svg><use href="#i-queue"/></svg><span>Queue</span></button>
+</nav>
+
+<div class="snack" id="snack" role="status" hidden></div>
+
+<script src="js/format.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/tags.js"></script>
+<script src="js/library.js"></script>
+<script src="js/queue.js"></script>
+<script src="js/player.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

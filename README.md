@@ -1,0 +1,65 @@
+# Music Player (Android)
+
+Plays the music on your phone and SD card by folder: choose your music folder in Settings, browse it, and build a play queue. Playback continues in the background with a notification and lock-screen controls, over Bluetooth and on Android Auto. Supports MP3, FLAC and M4A. The full specification is in [docs/MVP_SPEC.md](docs/MVP_SPEC.md).
+
+## Running it
+1. Open this folder in Android Studio and let Gradle sync.
+2. Set **Settings > Build, Execution, Deployment > Build Tools > Gradle > Gradle JDK** to JDK 21 (e.g. `jbr-21`).
+3. Turn on USB debugging on the phone, plug it in, and press ▶.
+
+From a terminal: `./gradlew assembleDebug lint test`, with `JAVA_HOME` pointing at a JDK 21. `test` runs the Kotlin unit tests and, when Node is installed, the JS tests in `app/src/test/js`.
+
+Android Auto: in the Android Auto app, turn on developer mode and start the head unit server, then run `desktop-head-unit` from the SDK's `extras/google/auto` folder.
+
+## How it's built
+Built with the latest stable tools: Gradle 9.9.4, Android Gradle plugin 9.5.3 (which compiles Kotlin itself, at Kotlin 2.5.0), compile and target SDK 37 (Android 17), min SDK 26. These are newer than the other projects because Media3 1.11 needs Kotlin 2.2 or later.
+
+The only third-party dependency is AndroidX Media3 1.11.1 (`media3-exoplayer` and `media3-session`). It's needed for the Android Auto, Bluetooth (AVRCP) and notification controls, which all go through one media session. JUnit is used for tests. The UI is a WebView page, and all audio and file work is native.
+
+| File | Role |
+|---|---|
+| `app/src/main/assets/index.html`, `css/app.css` | Library, queue and settings screens, and the now-playing dock under them |
+| `assets/js/library.js`, `queue.js`, `player.js`, `ui.js`, `app.js` | Folder browsing (with no music folder chosen, a Choose music folder button that opens the same chooser as Settings; tap a track to play its folder from there; the big ⋮ button on a row, or holding the row, for play all, play next, add to queue and edit tags (a folder means everything in it and its subfolders); 🔍 searches inside the music folder: folders by name (a result opens with Back walking up through its parents), then songs by title, artist, album or file name (tap plays its folder from there); ⚙ opens Settings); the queue (in play order, so shuffled while shuffle is on; "Artist – Song" and length; tap to jump, hold for a menu, drag the grip beside ✕ to reorder (shuffle off), ✕ to remove); Now playing (swipe down to go back; the cover full width, and blurred as the background, a centred cover card, title, seek bar and controls), the mini player under Library and Queue (tap it for Now playing) and the Library / Playing / Queue tabs; DOM helpers, sheet, alert, hold-to-open and snackbar; start-up and Back |
+| `assets/js/settings.js` | Settings: the music folders, and the app's own folder chooser: Phone and SD card first, then folders that hold music, with track counts. Any level can be used, a whole SD card included |
+| Artwork in the page | Images at `https://art.invalid/<media id>` are answered in `MainActivity.shouldInterceptRequest` from `ArtworkProvider`; nothing goes to the network |
+| `assets/js/tags.js` | Edit tags & artwork: for now a "coming soon" message (see the roadmap) |
+| `assets/js/format.js` | Pure, tested: time text |
+| `design/theme.json` | The only place colours are defined (light and dark). `:app:generateTheme` turns it into `theme.css` and `colors.xml` |
+| `MainActivity.kt` | Hosts the WebView (navigation limited to bundled assets), the JS bridge and the folder picker. Connects to the service through a `MediaBrowser`, so the page browses the same tree as Android Auto |
+| `PlaybackService.kt` | `MediaLibraryService`: one `ExoPlayer` (buffering, wake mode, pause on disconnect, audio focus) and the session used by the app, the notification, Bluetooth and Android Auto. Serves the browse tree and search, turns ids into playable items (a folder becomes its tracks), skips files that fail and marks them "Can't play this file" until a refresh, adds shuffle and repeat buttons to the notification and Android Auto, saves and restores the queue |
+| `Library.kt` | The music library from Android's media library (MediaStore): reads every MP3, FLAC and M4A once per run (or Refresh) into a `LibraryIndex`, and turns it into media items with tags. Keeps the chosen music folders (paths). The top level, in the app and on Android Auto, is the chosen folder's contents; several folders, or none chosen, list them or the storage volumes |
+| `LibraryIndex.kt` | Pure, unit-tested: tracks by volume and folder, all tracks below a folder in browsing order, folder track counts, search by title, artist, album or file name |
+| `ArtworkProvider.kt`, `Covers.kt` | Artwork for Android Auto's lists: a track's picture (its own or its album's, from Android's thumbnail), and for a folder its first track's (cached in `cache/art`). Not exported; each connecting controller gets a read grant |
+| `QueueStore.kt` | Saves the queue to `files/queue.txt` (written beside and renamed) |
+| `OutputRoutes.kt` | Audio device callback: the current output, for the "Playing on" chip only |
+| `MediaIds.kt`, `Formats.kt`, `QueueState.kt`, `Outputs.kt`, `Modes.kt`, `Shuffle.kt`, `Buffering.kt` | Pure Kotlin, unit-tested: media ids and natural sort; which files are tracks; the saved queue's format; the output label; the repeat cycle; a fresh shuffle order (playing track first) each time shuffle is switched on (shuffle and repeat are kept between launches); the buffer settings |
+
+### Bridge
+- JS to native: `ready()`, `access()` (`granted`, `ask` or `settings`), `requestAccess()`, `folders()` (returns `[{ id, path, name }]`), `chooserFolders(path)` (`""` for the volumes; returns `[{ path, name, count }]`), `setFolder(path, replace)`, `removeFolder(path)`, `refresh()`, `browse(id)`, `playFrom(folderId, trackId)`, `play(id)`, `playNext(id)`, `enqueue(id)`, `jump(i)`, `move(from, to)`, `removeAt(i)`, `search(query)` (answers `onSearch(query, [{ id, name, where, count, chain }], [{ id, name, sub, folder, where, bad }])`), `refreshQueue()`, `clearQueue()`, `toggle()`, `shuffle()`, `repeat()` (off → all → one), `next()`, `prev()`, `seek(ms)`.
+- Native to JS: `onBrowse(id, [{ id, name, sub, folder, bad }], ok, isRoot)` (`sub`: the artist) (`bad`: failed to play this run), `onFolders()`, `onState({ has, playing, wants, buffering, title, artist, pos, dur, index, canNext, shuffle, repeat })` (`repeat` is `off`, `all` or `one`), `onQueue([{ i, id, title, artist, dur }], index, shuffled)` (in play order; `i` is the real position), `onOutput(label)`, `onToast(message)`.
+- Ids are `root`, `d:<folder path>` or `t:<MediaStore URI>`. Every id, path and index is checked before use.
+
+### Permissions
+`READ_MEDIA_AUDIO` (`READ_EXTERNAL_STORAGE` on Android 12 and lower), asked for from the library's first screen; without it the app shows a button to allow it, or to open its settings once Android won't ask again. `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and `WAKE_LOCK`. Media notifications need no `POST_NOTIFICATIONS`, and the device name comes from `AudioDeviceInfo`, so there's no `BLUETOOTH_CONNECT`.
+
+- Only the launcher activity and `PlaybackService` are exported; `ArtworkProvider` is reached through grants (Android Auto and Bluetooth controllers need the service).
+- Nothing is backed up: the chosen folders and saved queue are paths and media ids on this phone.
+- Release builds are shrunk with R8.
+
+## Priorities
+These are held to the highest bar:
+- Playback continuity (`PlaybackService`, the buffering settings, output routing).
+- The queue and its restore (`QueueStore`).
+- The Android Auto browse tree (`LibraryTree`).
+- Never starting playback unexpectedly.
+
+## Known debt
+- Android Auto decides whether the app is shown full screen or in a smaller card, so the app can't offer a full-screen toggle (spec section 4).
+- Stutter in the Bluetooth link itself (radio, codec, the head unit's buffer) is outside the app's control. It's covered by testing, not code.
+- ALAC in M4A plays only where the device has a decoder.
+- Only files in Android's media library show up: a folder with a `.nomedia` file is skipped, and a newly copied file appears once Android has scanned it (Refresh picks it up).
+- Folder cover images (`cover.jpg`) aren't used: reading images would need another permission, so a folder shows its first track's picture.
+- Nothing has been tested on a phone, the DHU or a car yet.
+
+## Status
+**v0.1:** folder library, playback, queue (saved and restored), shuffle and repeat, notification, Bluetooth handling, Android Auto browse and search. Not yet tried on a device. See [docs/ROADMAP.md](docs/ROADMAP.md).
