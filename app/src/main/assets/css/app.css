@@ -1,6 +1,6 @@
 /* Layout and components. Colours only through the tokens in theme.css. */
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
 body {
   background: var(--bg); color: var(--txt);
   font: 16px/1.4 system-ui, -apple-system, Roboto, sans-serif;
@@ -154,3 +154,4 @@ h2 { margin: 16px 16px 4px; font-size: 13px; font-weight: 600; letter-spacing: .
 .tg-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .tg-field input { font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surf); color: var(--txt); outline: none; }
 .tg-field input:focus { border-color: var(--acc); }
+.tg-form .btn { align-self: flex-start; margin-top: 4px; }

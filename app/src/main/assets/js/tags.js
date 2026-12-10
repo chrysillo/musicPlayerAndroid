@@ -3,7 +3,7 @@
   const { $, el } = R.ui;
   const LABELS = {
     title: 'Title', artist: 'Artist', album: 'Album', albumArtist: 'Album artist',
-    track: 'Track number', year: 'Year', genre: 'Genre'
+    year: 'Year', genre: 'Genre'
   };
   // For a folder, the fields that make sense for every song in it.
   const FOLDER_FIELDS = ['artist', 'album', 'albumArtist', 'year', 'genre'];
@@ -48,11 +48,14 @@
       input.name = k;
       input.value = (info.fields && info.fields[k]) || '';
       input.defaultValue = input.value;
-      if (k === 'track' || k === 'year') input.inputMode = 'numeric';
+      if (k === 'year') input.inputMode = 'numeric';
       if (folder) input.placeholder = 'Leave as is';
       label.appendChild(input);
       form.appendChild(label);
     });
+    const submit = el('button', 'btn', 'Save');
+    submit.type = 'submit';
+    form.appendChild(submit);
     setArt(artUrl(it.id));
     $('tg-remove').hidden = false;
     R.ui.show('tags');
@@ -68,6 +71,7 @@
     if (!Object.keys(fields).length && art === 'keep') { close(); return; }
     saving = true;
     $('tg-save').disabled = true;
+    document.activeElement && document.activeElement.blur();
     Android.saveTags(target.id, JSON.stringify({ fields, art }));
   }
 
