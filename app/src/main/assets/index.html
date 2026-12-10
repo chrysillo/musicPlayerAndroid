@@ -85,6 +85,26 @@
   </div>
 </section>
 
+<!-- Editing a song's or folder's tags and artwork -->
+<section class="screen" id="s-tags">
+  <header class="bar">
+    <button class="icon" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h1 id="tg-title">Edit tags</h1>
+    <button class="text-btn" id="tg-save">Save</button>
+  </header>
+  <div class="body">
+    <div class="tg-art-wrap">
+      <span class="tg-art" id="tg-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="tg-art-img"></span>
+      <div class="tg-art-actions">
+        <button class="btn" id="tg-pick">Choose picture</button>
+        <button class="text-btn" id="tg-remove">Remove picture</button>
+      </div>
+    </div>
+    <p class="muted pad" id="tg-note"></p>
+    <form class="tg-form" id="tg-form" autocomplete="off"></form>
+  </div>
+</section>
+
 <!-- Choosing a music folder: storage first (phone, SD card), then folders with music in them -->
 <section class="screen" id="s-chooser">
   <header class="bar">

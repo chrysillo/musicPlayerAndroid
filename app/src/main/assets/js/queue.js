@@ -29,7 +29,7 @@
       onHold(li, () => sheet((artist ? artist + ' – ' : '') + title, [
         { label: 'Play now', icon: 'play', run: () => Android.jump(i) },
         { label: 'Remove from queue', icon: 'close', run: () => Android.removeAt(i) },
-        { label: 'Edit tags & artwork', icon: 'edit', run: R.tags.edit }
+        { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: title }) }
       ]));
       list.appendChild(li);
     });

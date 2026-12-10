@@ -31,9 +31,9 @@
   // The mini player shows under every screen but Now playing; the tabs show everywhere but the chooser.
   function layout() {
     const screen = R.ui.screen();
-    $('mini').hidden = !has || screen === 'playing';
+    $('mini').hidden = !has || screen === 'playing' || screen === 'tags';
     $('tab-playing').hidden = !has;
-    $('tabs').hidden = screen === 'chooser';
+    $('tabs').hidden = screen === 'chooser' || screen === 'tags';
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === screen));
   }
 

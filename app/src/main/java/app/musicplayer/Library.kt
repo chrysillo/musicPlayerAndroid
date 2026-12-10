@@ -210,6 +210,13 @@ class Library(context: Context) {
     fun searchSongs(query: String, limit: Int): List<LibraryIndex.Track> =
         if (query.isBlank()) emptyList() else index().search(query, folders(), limit)
 
+    /** The files behind a track, or every track in and below a folder (at most [limit]). */
+    fun files(id: String, limit: Int): List<LibraryIndex.Track> = when {
+        MediaIds.isTrack(id) -> listOfNotNull(trackId(id)?.let { index().track(it) })
+        MediaIds.isFolder(id) -> MediaIds.uriOf(id)?.let { index().tracksBelow(it, limit) } ?: emptyList()
+        else -> emptyList()
+    }
+
     /** A song's media ID. */
     fun songId(t: LibraryIndex.Track): String = trackFrom(t).mediaId
 

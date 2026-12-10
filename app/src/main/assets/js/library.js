@@ -140,7 +140,7 @@
       { label: 'Play all in this folder', icon: 'play', run: () => Android.play(it.id) },
       { label: 'Play next', icon: 'next', run: () => Android.playNext(it.id) },
       { label: 'Add to queue', icon: 'queue', run: () => Android.enqueue(it.id) },
-      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit(true) }
+      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) }
     ]);
     li.appendChild(menuButton(it.name, menu));
     onHold(li, menu);
@@ -159,7 +159,7 @@
     const menu = () => sheet(it.name, [
       { label: 'Play next', icon: 'next', run: () => Android.playNext(it.id) },
       { label: 'Add to queue', icon: 'queue', run: () => Android.enqueue(it.id) },
-      { label: 'Edit tags & artwork', icon: 'edit', run: R.tags.edit }
+      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) }
     ]);
     li.appendChild(menuButton(it.name, menu));
     onHold(li, menu);

@@ -16,7 +16,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             // The default file keeps @JavascriptInterface methods, which the page calls by name.
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
@@ -28,6 +28,8 @@ dependencies {
     // Playback, the media session (notification, Bluetooth controls) and the browse tree Android Auto reads.
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
+    // Reading and writing tags and embedded artwork in MP3, FLAC and M4A files (LGPL).
+    implementation("net.jthink:jaudiotagger:3.0.1")
     testImplementation("junit:junit:4.13.2")
 }
 

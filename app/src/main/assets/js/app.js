@@ -6,6 +6,7 @@
     if (closeTop()) return true;
     if (R.ui.screen() === 'library' && R.library.closeSearch()) return true;
     if (R.ui.screen() === 'chooser') return R.settings.chooserBack();
+    if (R.ui.screen() === 'tags') { show('library'); return true; }
     if (R.ui.screen() !== 'library') { show('library'); return true; }
     return R.library.up();
   }
@@ -18,6 +19,7 @@
   R.library.init();
   R.queue.init();
   R.player.init();
+  R.tags.init();
   R.app = { back };
   Android.ready();
 })(window.R = window.R || {});

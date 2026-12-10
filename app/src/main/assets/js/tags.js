@@ -1,10 +1,99 @@
-// Editing a song's tags and artwork. Not built yet: writing tags into MP3, FLAC and M4A files needs a tag library (see docs/ROADMAP.md).
+// Editing tags and artwork for a song, or for every song in a folder at once.
 (function (R) {
-  // folder: true for a folder, whose tags (artist, album, artwork) apply to every song in it.
-  function edit(folder) {
-    R.ui.alert('Edit tags & artwork', folder === true
-      ? 'Coming soon: setting the artist, album and artwork for every song in this folder at once, saved into the files themselves.'
-      : 'Coming soon: editing the title, artist, album, track number and artwork, saved into the file itself.');
+  const { $, el } = R.ui;
+  const LABELS = {
+    title: 'Title', artist: 'Artist', album: 'Album', albumArtist: 'Album artist',
+    track: 'Track number', year: 'Year', genre: 'Genre'
+  };
+  // For a folder, the fields that make sense for every song in it.
+  const FOLDER_FIELDS = ['artist', 'album', 'albumArtist', 'year', 'genre'];
+
+  let target = null; // { id, name }
+  let info = null;   // what tagsOf() answered
+  let art = 'keep';  // 'keep' | 'new' | 'remove'
+  let saving = false;
+  let from = 'library';
+
+  const artUrl = (id) => 'https://art.invalid/' + encodeURIComponent(id);
+
+  function setArt(src) {
+    const img = $('tg-art-img');
+    $('tg-art').classList.remove('has');
+    if (!src) { img.removeAttribute('src'); return; }
+    img.onload = () => $('tg-art').classList.add('has');
+    img.onerror = () => $('tg-art').classList.remove('has');
+    img.src = src;
   }
-  R.tags = { edit };
+
+  // it: { id, name } of a song or folder.
+  function edit(it) {
+    if (!it || !it.id) return;
+    from = R.ui.screen();
+    target = it;
+    art = 'keep';
+    saving = false;
+    try { info = JSON.parse(Android.tagsOf(it.id)); } catch (e) { info = null; }
+    if (!info || !info.count) { R.ui.snack('Nothing to edit here'); return; }
+    const folder = info.folder;
+    $('tg-title').textContent = folder ? 'Edit folder' : 'Edit tags';
+    $('tg-note').textContent = folder
+      ? 'Changes apply to all ' + info.count + ' songs in "' + it.name + '" and its subfolders. Empty fields are left as they are.'
+      : (info.readError ? "Couldn't read this file's tags; saving may not work. " : '') + (info.file || '');
+    const form = $('tg-form');
+    form.textContent = '';
+    (folder ? FOLDER_FIELDS : Object.keys(LABELS)).forEach((k) => {
+      const label = el('label', 'tg-field');
+      label.appendChild(el('span', 'muted', LABELS[k]));
+      const input = document.createElement('input');
+      input.name = k;
+      input.value = (info.fields && info.fields[k]) || '';
+      input.defaultValue = input.value;
+      if (k === 'track' || k === 'year') input.inputMode = 'numeric';
+      if (folder) input.placeholder = 'Leave as is';
+      label.appendChild(input);
+      form.appendChild(label);
+    });
+    setArt(artUrl(it.id));
+    $('tg-remove').hidden = false;
+    R.ui.show('tags');
+  }
+
+  function save() {
+    if (!target || saving) return;
+    const fields = {};
+    document.querySelectorAll('#tg-form input').forEach((i) => {
+      // A song keeps every field as typed (empty clears it); a folder changes only what was filled in.
+      if (info.folder ? i.value.trim() !== '' : i.value !== i.defaultValue) fields[i.name] = i.value;
+    });
+    if (!Object.keys(fields).length && art === 'keep') { close(); return; }
+    saving = true;
+    $('tg-save').disabled = true;
+    Android.saveTags(target.id, JSON.stringify({ fields, art }));
+  }
+
+  function close() {
+    if (R.ui.screen() === 'tags') R.ui.show(from === 'tags' ? 'library' : from);
+  }
+
+  // From native: the chosen picture, as a data URL for the preview.
+  window.onArtPicked = function (preview) {
+    art = 'new';
+    setArt(preview);
+  };
+
+  // From native: saved (true), or cancelled or refused (false).
+  window.onTagsSaved = function (ok) {
+    saving = false;
+    $('tg-save').disabled = false;
+    if (ok) close();
+  };
+
+  function init() {
+    $('tg-save').addEventListener('click', save);
+    $('tg-pick').addEventListener('click', () => Android.pickArtwork());
+    $('tg-remove').addEventListener('click', () => { art = 'remove'; setArt(null); });
+    $('tg-form').addEventListener('submit', (e) => { e.preventDefault(); save(); });
+  }
+
+  R.tags = { edit, init };
 })(window.R = window.R || {});
