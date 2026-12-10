@@ -155,3 +155,11 @@ h2 { margin: 16px 16px 4px; font-size: 13px; font-weight: 600; letter-spacing: .
 .tg-field input { font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surf); color: var(--txt); outline: none; }
 .tg-field input:focus { border-color: var(--acc); }
 .tg-form .btn { align-self: flex-start; margin-top: 4px; }
+
+/* Segmented choice (theme) */
+.seg { display: flex; gap: 0; }
+.seg button { flex: 1; font: inherit; font-size: 15px; padding: 10px 0; border: 1px solid var(--line); background: var(--surf); color: var(--txt); }
+.seg button:first-child { border-radius: 10px 0 0 10px; }
+.seg button:last-child { border-radius: 0 10px 10px 0; }
+.seg button + button { border-left: 0; }
+.seg button.on { background: var(--acc); border-color: var(--acc); color: var(--ink); font-weight: 600; }

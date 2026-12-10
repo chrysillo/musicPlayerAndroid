@@ -186,8 +186,16 @@ class MainActivity : Activity() {
     }
 
     /** Colours the window and system bar icons to match the page, which follows the system's dark setting. */
+    // "system", "light" or "dark", chosen in Settings.
+    private val ui by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
+    private fun themeMode() = ui.getString("theme", "system") ?: "system"
+
     private fun applyTheme() {
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val night = when (themeMode()) {
+            "light" -> false
+            "dark" -> true
+            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        }
         val bg = getColor(if (night) R.color.dark_bg else R.color.light_bg)
         root.setBackgroundColor(bg)
         web.setBackgroundColor(bg)
@@ -632,6 +640,15 @@ class MainActivity : Activity() {
                     js("window.onTagsSaved && onTagsSaved(false)")
                 }
             }
+        }
+
+        /** The theme: "system", "light" or "dark". */
+        @JavascriptInterface fun theme(): String = themeMode()
+
+        @JavascriptInterface fun setTheme(mode: String) {
+            if (mode !in listOf("system", "light", "dark")) return
+            ui.edit().putString("theme", mode).apply()
+            main.post { applyTheme() }
         }
 
         /** Sends the queue again, after a drag that didn't move anything. */

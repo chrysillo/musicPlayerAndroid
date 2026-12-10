@@ -1,5 +1,21 @@
 // Settings, and the music folder chooser: storage (phone, SD card) first, then folders that hold music.
 (function (R) {
+  // The theme: follows the phone, or always light or dark.
+  function setTheme(mode) {
+    if (mode === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', mode);
+    document.querySelectorAll('[data-theme-mode]').forEach((b) => {
+      const on = b.dataset.themeMode === mode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+  }
+  setTheme(Android.theme());
+  document.querySelectorAll('[data-theme-mode]').forEach((b) => b.addEventListener('click', () => {
+    Android.setTheme(b.dataset.themeMode);
+    setTheme(b.dataset.themeMode);
+  }));
+
   const { $, el, icon, iconButton, show } = R.ui;
 
   function folders() {
