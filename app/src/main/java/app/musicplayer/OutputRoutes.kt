@@ -27,7 +27,10 @@ class OutputRoutes(context: Context, private val onChange: (String) -> Unit) {
         refresh()
     }
 
-    fun stop() = audio.unregisterAudioDeviceCallback(callback)
+    fun stop() {
+        audio.unregisterAudioDeviceCallback(callback)
+        handler.removeCallbacksAndMessages(null)
+    }
 
     // A route change can land a moment after the device list changes, so look again shortly after.
     fun refresh() {

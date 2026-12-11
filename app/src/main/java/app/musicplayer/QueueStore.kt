@@ -5,8 +5,8 @@ import java.io.File
 import java.io.IOException
 
 /** Saves the play queue to app storage so it's back after the app is closed; restoring it never plays. */
-class QueueStore(context: Context) {
-    private val file = File(context.applicationContext.filesDir, "queue.txt")
+class QueueStore(private val file: File) {
+    constructor(context: Context) : this(File(context.applicationContext.filesDir, "queue.txt"))
 
     fun load(): QueueState = try {
         QueueState.decode(if (file.exists()) file.readText() else null)

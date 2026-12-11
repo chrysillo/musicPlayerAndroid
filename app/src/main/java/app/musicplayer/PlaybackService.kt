@@ -24,7 +24,11 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import android.os.Handler
+import android.os.Looper
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 /**
  * Owns the one player and its media session. The app's page, the notification, Bluetooth controls
@@ -36,10 +40,11 @@ import java.util.concurrent.Executors
  */
 class PlaybackService : MediaLibraryService() {
     companion object {
-        // Buttons beside the transport controls, in the notification and on Android Auto.
         /** Where the equaliser setting is kept; the app's Settings writes it, the player follows. */
         const val EQ_PREFS = "eq"
         const val EQ_KEY = "state"
+        private const val SAVE_DELAY_MS = 500L
+        // Buttons beside the transport controls, in the notification and on Android Auto.
         private val SHUFFLE = SessionCommand("app.musicplayer.SHUFFLE", Bundle.EMPTY)
         private val REPEAT = SessionCommand("app.musicplayer.REPEAT", Bundle.EMPTY)
     }
@@ -52,6 +57,9 @@ class PlaybackService : MediaLibraryService() {
     private val work = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
     // Tracks that failed in a row; when every track in the queue has, playback stops.
     private var failures = 0
+    private val main = Handler(Looper.getMainLooper())
+    // Saves are gathered up: a burst of skips or seeks writes the queue once, off the main thread.
+    private val saveSoon = Runnable { saveAsync() }
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -94,16 +102,18 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        save()
+        main.removeCallbacksAndMessages(null)
+        // Let any write already queued finish first, so it can't land after the final one.
+        work.shutdown()
+        try { work.awaitTermination(2, TimeUnit.SECONDS) } catch (e: InterruptedException) { /* save anyway */ }
+        queue.save(snapshot())
         session?.release()
         session = null
         player.release()
         eqPrefs.unregisterOnSharedPreferenceChangeListener(eqListener)
-        work.shutdown()
         super.onDestroy()
     }
 
-    /** Puts back the last queue, paused where it was. */
     // ---- Equaliser ----
 
     private val eq = EqProcessor()
@@ -126,15 +136,26 @@ class PlaybackService : MediaLibraryService() {
                 .build()
     }
 
+    /**
+     * Puts back the last queue, paused where it was: straight away with the saved titles, then with
+     * tags and durations from the library, which is read off the main thread.
+     */
     private fun restore() {
         val state = queue.load()
         if (state.tracks.isEmpty()) return
-        // Tags and durations come from the library; the saved title and artist are the fallback.
-        val items = state.tracks.map { t ->
-            library.item(t.id)?.let { Library.queueItem(it) } ?: Library.queueItem(t.id, t.title, t.artist)
-        }
-        player.setMediaItems(items, state.index, state.positionMs)
+        player.setMediaItems(state.tracks.map { Library.queueItem(it.id, it.title, it.artist) }, state.index, state.positionMs)
         player.prepare()
+        val ids = state.tracks.map { it.id }
+        work.execute {
+            val found = ids.map { id -> library.item(id)?.let { Library.queueItem(it) } }
+            main.post {
+                // Only if the queue is still the restored one; the same files, so playback carries on.
+                if (session == null || player.mediaItemCount != ids.size) return@post
+                if (ids.indices.any { player.getMediaItemAt(it).mediaId != ids[it] }) return@post
+                if (found.all { it == null }) return@post
+                player.replaceMediaItems(0, ids.size, ids.indices.map { found[it] ?: player.getMediaItemAt(it) })
+            }
+        }
     }
 
     // Shuffle and repeat are kept between launches.
@@ -175,12 +196,24 @@ class PlaybackService : MediaLibraryService() {
         return listOf(shuffle, repeat)
     }
 
-    private fun save() {
+    /** The queue as it is now; read on the main thread, where the player lives. */
+    private fun snapshot(): QueueState {
         val tracks = (0 until player.mediaItemCount).map {
             val item = player.getMediaItemAt(it)
             QueueState.Track(item.mediaId, item.mediaMetadata.title?.toString() ?: "", item.mediaMetadata.artist?.toString() ?: "")
         }.filter { MediaIds.isTrack(it.id) }
-        queue.save(QueueState(tracks, player.currentMediaItemIndex.coerceAtLeast(0), player.currentPosition.coerceAtLeast(0)))
+        return QueueState(tracks, player.currentMediaItemIndex.coerceAtLeast(0), player.currentPosition.coerceAtLeast(0))
+    }
+
+    private fun save() {
+        main.removeCallbacks(saveSoon)
+        main.postDelayed(saveSoon, SAVE_DELAY_MS)
+    }
+
+    private fun saveAsync() {
+        val state = snapshot()
+        // One thread, so writes land in order.
+        try { work.execute { queue.save(state) } } catch (e: RejectedExecutionException) { /* shutting down; onDestroy saves */ }
     }
 
     @OptIn(UnstableApi::class)
@@ -211,13 +244,15 @@ class PlaybackService : MediaLibraryService() {
 
         /**
          * A file that can't be played (unsupported codec, damaged, its folder no longer readable) is
-         * skipped; the page tells the user which one. If the whole queue fails, it stops, paused.
+         * skipped; the page tells the user which one. At the end of the queue (repeat off), or if every
+         * track fails, it stops, paused.
          */
         override fun onPlayerError(error: PlaybackException) {
             player.currentMediaItem?.mediaId?.let(Library::markUnplayable)
             failures++
-            if (failures < player.mediaItemCount && player.mediaItemCount > 0) {
-                val next = (player.currentMediaItemIndex + 1) % player.mediaItemCount
+            // The next track in play order: shuffled when shuffle is on, and none at the end unless repeating.
+            val next = Skip.after(player.nextMediaItemIndex, failures, player.mediaItemCount)
+            if (next != null) {
                 player.seekTo(next, 0)
                 player.prepare()
             } else {
@@ -229,12 +264,31 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /**
+     * Who may list the library and read its artwork: this app, the system's own controllers (the
+     * notification, Bluetooth, Android Auto) and apps that may read the phone's music themselves.
+     */
+    @OptIn(UnstableApi::class)
+    private fun canBrowse(session: MediaSession, controller: MediaSession.ControllerInfo): Boolean =
+        controller.packageName == packageName || controller.isTrusted ||
+            session.isMediaNotificationController(controller) || session.isAutomotiveController(controller) ||
+            session.isAutoCompanionController(controller) ||
+            packageManager.checkPermission(Library.PERMISSION, controller.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     // Search results kept for the controller that asked, until it asks again.
     private val searches = java.util.concurrent.ConcurrentHashMap<String, List<MediaItem>>()
 
     @OptIn(UnstableApi::class)
     private inner class Callback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (!canBrowse(session, controller)) {
+                // Any other app may control playback, but not list the library or read its artwork.
+                val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SHUFFLE).add(REPEAT).build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    .setAvailableSessionCommands(commands)
+                    .setMediaButtonPreferences(buttons())
+                    .build()
+            }
             // Lets the controller (Android Auto, the system media controls) read artwork from ArtworkProvider.
             if (controller.packageName != packageName) {
                 try {
@@ -297,6 +351,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onAddMediaItems(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>
         ): ListenableFuture<MutableList<MediaItem>> = work.submit<MutableList<MediaItem>> {
+            // Adding by id or by search would let any app read titles from the queue.
+            if (!canBrowse(mediaSession, controller)) return@submit mutableListOf()
             mediaItems.flatMap { item ->
                 val id = item.mediaId
                 val query = item.requestMetadata.searchQuery

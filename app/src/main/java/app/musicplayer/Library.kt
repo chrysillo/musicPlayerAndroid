@@ -93,9 +93,13 @@ class Library(context: Context) {
     /** The library, read from MediaStore the first time it's needed after start-up or a refresh. */
     fun index(): LibraryIndex {
         index?.let { return it }
-        val built = if (hasAccess()) LibraryIndex(query(), volumes()) else LibraryIndex(emptyList(), emptyList())
-        index = built
-        return built
+        // One build at a time: the page, the service and the artwork provider can all ask at once.
+        synchronized(Library::class) {
+            index?.let { return it }
+            val built = if (hasAccess()) LibraryIndex(query(), volumes()) else LibraryIndex(emptyList(), emptyList())
+            index = built
+            return built
+        }
     }
 
     private fun query(): List<LibraryIndex.Track> {

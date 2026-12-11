@@ -38,7 +38,8 @@
             </intent-filter>
         </activity>
         <!-- Exported without a permission: Android Auto, Bluetooth and the system media controls connect
-             to it. The session only plays and lists what's in the folders the user picked. -->
+             to it. Only the system's controllers and apps that may read audio can list the library or get
+             artwork; other apps get the playback controls only. -->
         <service
             android:name=".PlaybackService"
             android:exported="true"

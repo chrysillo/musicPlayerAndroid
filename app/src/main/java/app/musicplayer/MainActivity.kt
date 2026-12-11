@@ -57,6 +57,12 @@ class MainActivity : Activity() {
         // Most queue positions accepted from the page.
         private const val MAX_INDEX = QueueState.MAX_TRACKS * 2
         private const val TICK_MS = 500L
+        // Saved instance state: an edit or deletion waiting on Android's prompt.
+        private const val STATE_DELETE = "pendingDelete"
+        private const val STATE_EDIT = "pendingEdit"
+        private const val STATE_FIELDS = "pendingFields"
+        private const val STATE_NEW_ART = "pendingNewArt"
+        private const val STATE_REMOVE_ART = "pendingRemoveArt"
     }
 
     private lateinit var root: FrameLayout
@@ -94,6 +100,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         library = Library(this)
+        savedInstanceState?.let(::restorePending)
         // Folder grants from the earlier folder-picker version aren't used any more.
         contentResolver.persistedUriPermissions.forEach {
             try { contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { /* gone */ }
@@ -178,6 +185,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
         web.destroy()
+        tags.shutdown()
         super.onDestroy()
     }
 
@@ -227,17 +235,38 @@ class MainActivity : Activity() {
 
     // ---- Editing tags ----
 
-    private val tags by lazy { TagEditor(this) }
-    private val tagWork = java.util.concurrent.Executors.newSingleThreadExecutor()
-
-    // The picture chosen for the edit being made, scaled down and as JPEG; cleared when an edit starts.
-    @Volatile private var pickedArt: ByteArray? = null
+    private val tags by lazy { TagSession(this, library, ::js, ::toast) }
 
     // A song waiting for Android's permission to move it to the trash.
     private var pendingDelete: String? = null
 
-    // An edit waiting for Android's permission to modify the files.
-    private var pendingEdit: Pair<List<LibraryIndex.Track>, TagEditor.Edit>? = null
+    // An edit waiting for Android's permission to modify the files: the song or folder, and the edit.
+    private var pendingEdit: Pair<String, TagEditor.Edit>? = null
+
+    /** Keeps an edit or deletion waiting on Android's prompt, in case the activity is recreated meanwhile. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingDelete?.let { outState.putString(STATE_DELETE, it) }
+        pendingEdit?.let { (id, edit) ->
+            outState.putString(STATE_EDIT, id)
+            outState.putBundle(STATE_FIELDS, Bundle().apply { edit.fields.forEach { (k, v) -> putString(k, v) } })
+            outState.putBoolean(STATE_NEW_ART, edit.art != null)
+            outState.putBoolean(STATE_REMOVE_ART, edit.removeArt)
+        }
+    }
+
+    private fun restorePending(state: Bundle) {
+        pendingDelete = state.getString(STATE_DELETE)
+        val id = state.getString(STATE_EDIT) ?: return
+        val fields = state.getBundle(STATE_FIELDS)
+        val map = TagEditor.FIELDS.keys.mapNotNull { k -> fields?.getString(k)?.let { k to it } }.toMap()
+        var art: ByteArray? = null
+        if (state.getBoolean(STATE_NEW_ART)) {
+            tags.restorePicked()
+            art = tags.picked ?: return
+        }
+        pendingEdit = id to TagEditor.Edit(map, art, state.getBoolean(STATE_REMOVE_ART))
+    }
 
     @Deprecated("Activity results; this app has no AndroidX activity library")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -248,7 +277,7 @@ class MainActivity : Activity() {
                 pendingDelete = null
                 if (resultCode == RESULT_OK && id != null) deleted(id)
             }
-            REQ_IMAGE -> data?.data?.takeIf { resultCode == RESULT_OK }?.let { uri -> tagWork.execute { loadPicture(uri) } }
+            REQ_IMAGE -> data?.data?.takeIf { resultCode == RESULT_OK }?.let { tags.loadPicture(it) }
             REQ_WRITE -> {
                 val edit = pendingEdit
                 pendingEdit = null
@@ -256,7 +285,10 @@ class MainActivity : Activity() {
                     js("window.onTagsSaved && onTagsSaved(false)")
                     return
                 }
-                tagWork.execute { applyEdit(edit.first, edit.second) }
+                tags.execute {
+                    val files = library.files(edit.first, MAX_EDIT)
+                    if (files.isEmpty()) js("window.onTagsSaved && onTagsSaved(false)") else tags.apply(files, edit.second)
+                }
             }
         }
     }
@@ -271,65 +303,7 @@ class MainActivity : Activity() {
         js("window.onDeleted && onDeleted(${JSONObject.quote(id)})")
     }
 
-    private fun loadPicture(uri: android.net.Uri) = loadPicture { contentResolver.openInputStream(uri) }
-
-    /** Scales a picture to fit ArtSize.MAX as JPEG, keeps it for the edit, and shows it in the editor. */
-    private fun loadPicture(open: () -> java.io.InputStream?) {
-        try {
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-            val (w, h) = ArtSize.fit(bounds.outWidth, bounds.outHeight)
-            if (w == 0) throw IllegalArgumentException()
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= w) sample *= 2
-            val raw = open()?.use {
-                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-            } ?: throw IllegalArgumentException()
-            val bmp = android.graphics.Bitmap.createScaledBitmap(raw, w, h, true)
-            val out = java.io.ByteArrayOutputStream()
-            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
-            val bytes = out.toByteArray()
-            pickedArt = bytes
-            val preview = "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            js("window.onArtPicked && onArtPicked(${JSONObject.quote(preview)})")
-        } catch (e: Exception) {
-            toast("Couldn't open that picture")
-        }
-    }
-
     private val online by lazy { OnlineArt(this) }
-
-    private fun applyEdit(files: List<LibraryIndex.Track>, edit: TagEditor.Edit) {
-        var failed = 0
-        for ((n, t) in files.withIndex()) {
-            if (files.size > 1) js("window.onTagsProgress && onTagsProgress(${n + 1}, ${files.size})")
-            try {
-                tags.write(library.contentUri(t.id), t.path, edit)
-            } catch (e: Exception) {
-                android.util.Log.w("MusicPlayer", "Couldn't save tags to ${t.fileName}", e)
-                failed++
-            }
-        }
-        // The library is read again once Android has re-read the changed files.
-        val paths = files.map { it.path }.toTypedArray()
-        val left = java.util.concurrent.atomic.AtomicInteger(paths.size)
-        val done = Runnable {
-            Library.clearCache()
-            files.forEach { t ->
-                val name = Covers.cacheName(library.contentUri(t.id).toString())
-                java.io.File(cacheDir, "art/$name.jpg").delete()
-                java.io.File(cacheDir, "art/$name.none").delete()
-            }
-            val ok = files.size - failed
-            toast(
-                if (failed == 0) (if (ok == 1) "Saved" else "Saved $ok songs")
-                else "Saved $ok, couldn't save $failed"
-            )
-            js("window.onTagsSaved && onTagsSaved(true)")
-            js("window.onFolders && onFolders()")
-        }
-        android.media.MediaScannerConnection.scanFile(this, paths, null) { _, _ -> if (left.decrementAndGet() == 0) done.run() }
-    }
 
     // Messages for the page sent before it finished loading; sent once it calls ready(). Main thread only.
     private val early = ArrayList<String>()
@@ -505,31 +479,25 @@ class MainActivity : Activity() {
             val chosen = library.folders()
             val list = JSONArray()
             library.searchFolders(q).forEach { dir ->
-                val root = chosen.firstOrNull { dir == it || dir.startsWith("$it/") } ?: return@forEach
-                // With one music folder its contents are the first screen, so the chain starts below it.
-                val chainStart = if (chosen.size == 1) root else root.substringBeforeLast('/')
-                if (dir == chainStart) return@forEach
+                val top = SearchPaths.top(dir, chosen) ?: return@forEach
+                if (dir == top) return@forEach
                 val chain = JSONArray()
-                var d = chainStart
-                dir.removePrefix("$chainStart/").split('/').forEach { part ->
-                    d = "$d/$part"
+                SearchPaths.chain(top, dir).forEach { d ->
                     chain.put(JSONObject().put("id", MediaIds.folder(d)).put("name", library.nameOf(d)))
                 }
-                val parent = dir.substringBeforeLast('/')
                 list.put(
                     JSONObject().put("id", MediaIds.folder(dir)).put("name", library.nameOf(dir))
-                        .put("where", if (parent.length > chainStart.length) parent.removePrefix("$chainStart/") else "")
+                        .put("where", SearchPaths.where(top, dir.substringBeforeLast('/')))
                         .put("count", library.countBelow(dir)).put("chain", chain)
                 )
             }
             val songs = JSONArray()
             library.searchSongs(q, SONG_RESULTS).forEach { t ->
-                val root = chosen.firstOrNull { t.dir == it || t.dir.startsWith("$it/") } ?: return@forEach
-                val top = if (chosen.size == 1) root else root.substringBeforeLast('/')
+                val top = SearchPaths.top(t.dir, chosen) ?: return@forEach
                 songs.put(
                     JSONObject().put("id", library.songId(t)).put("name", t.title.ifBlank { t.fileName })
                         .put("sub", t.artist).put("folder", MediaIds.folder(t.dir))
-                        .put("where", if (t.dir.length > top.length) t.dir.removePrefix("$top/") else "")
+                        .put("where", SearchPaths.where(top, t.dir))
                         .put("bad", Library.isUnplayable(library.songId(t)))
                 )
             }
@@ -593,7 +561,7 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun tagsOf(id: String): String {
             if (!MediaIds.isValid(id)) return "{}"
-            pickedArt = null
+            tags.clearPicked()
             val o = JSONObject().put("folder", MediaIds.isFolder(id))
             val files = library.files(id, MAX_EDIT)
             o.put("count", files.size)
@@ -623,7 +591,7 @@ class MainActivity : Activity() {
 
         /** Looks up covers online; answers onArtResults(list) or onArtResults(null, message). */
         @JavascriptInterface fun findArtwork(artist: String, album: String, title: String) {
-            tagWork.execute {
+            tags.execute {
                 val result = try {
                     if (!online.onWifi()) null to "Connect to Wi-Fi to look up covers"
                     else online.search(artist.take(200), album.take(200), title.take(200)) to null
@@ -637,11 +605,11 @@ class MainActivity : Activity() {
 
         /** Downloads the chosen online cover into the edit, as if picked from the phone. */
         @JavascriptInterface fun useOnlineArtwork(groupId: String) {
-            tagWork.execute {
+            tags.execute {
                 try {
                     if (!online.onWifi()) throw IllegalStateException()
                     val bytes = online.download(groupId)
-                    loadPicture { java.io.ByteArrayInputStream(bytes) }
+                    tags.loadPicture { java.io.ByteArrayInputStream(bytes) }
                 } catch (e: Exception) {
                     toast("Couldn't download that cover")
                     js("window.onArtPicked && onArtPicked(null)")
@@ -692,7 +660,7 @@ class MainActivity : Activity() {
             val fieldsJson = req.optJSONObject("fields") ?: JSONObject()
             val fields = TagEditor.FIELDS.keys.filter { fieldsJson.has(it) }.associateWith { fieldsJson.optString(it).take(500) }
             val artMode = req.optString("art", "keep")
-            val edit = TagEditor.Edit(fields, if (artMode == "new") pickedArt else null, artMode == "remove")
+            val edit = TagEditor.Edit(fields, if (artMode == "new") tags.picked else null, artMode == "remove")
             val files = library.files(id, MAX_EDIT)
             if (files.isEmpty() || (fields.isEmpty() && edit.art == null && !edit.removeArt)) {
                 js("window.onTagsSaved && onTagsSaved(false)")
@@ -704,7 +672,7 @@ class MainActivity : Activity() {
                     js("window.onTagsSaved && onTagsSaved(false)")
                     return@post
                 }
-                pendingEdit = files to edit
+                pendingEdit = id to edit
                 val pi = android.provider.MediaStore.createWriteRequest(contentResolver, files.map { library.contentUri(it.id) })
                 try {
                     @Suppress("DEPRECATION")
