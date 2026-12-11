@@ -6,6 +6,8 @@ Read this before designing or mocking up anything for the car.
 
 The phone app is different: it draws its own screens, so phone mockups can be built as designed.
 
+In the code, everything the car is shown (rows, grid/list hints, Add to queue) is built in `CarScreens.kt`, with its decisions in `CarRows.kt`. `PlaybackService` hands any controller other than the app itself to `CarScreens`; the phone's page and its bridge in `MainActivity` never touch it, so phone changes can't change the car's layout.
+
 ## Settled: asked for, and the answer
 
 These have each come up and been checked. Don't reopen one unless Android Auto itself changes.

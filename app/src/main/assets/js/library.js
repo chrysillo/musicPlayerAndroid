@@ -40,27 +40,20 @@
     }
     $('lib-title').textContent = h.name;
     $('lib-back').hidden = top;
-    // Up, beside Play all and Add to queue, is within thumb reach; its label names the folder above.
-    $('lib-up').hidden = top;
+    // Up sits beside the path on the line that stays at the top; its label names the folder above.
     if (!top) $('lib-up').setAttribute('aria-label', 'Up to ' + path[path.length - 2].name);
     $('lib-search').hidden = folders.length === 0;
     $('lib-playlists').hidden = folders.length === 0;
     crumbs();
-    // The open folder can be played or queued whole; at the top only when it's the one music folder.
-    playable = top ? (folders.length === 1 ? folders[0].id : null) : h.id;
-    $('lib-actions').hidden = true;
     Android.browse(h.id);
   }
-
-  // The folder id that Play all and Add to queue act on, if any.
-  let playable = null;
 
   // Where the open folder is: the folders above it, then its own name.
   function crumbs() {
     const nav = $('lib-crumbs');
     nav.textContent = '';
-    nav.hidden = path.length <= 1 || searching;
-    if (nav.hidden) return;
+    $('lib-line').hidden = path.length <= 1 || searching;
+    if ($('lib-line').hidden) return;
     nav.appendChild(icon('folder'));
     path.forEach((p, i) => {
       if (i > 0) nav.appendChild(el('span', 'sep', '›'));
@@ -85,11 +78,6 @@
     const tracks = items.filter((it) => !it.folder);
     dirs.forEach((it) => list.appendChild(folderRow(it)));
     tracks.forEach((it) => list.appendChild(trackRow(it)));
-    // Play all and Add to queue need something to play; Up is there in any folder below the top.
-    const canPlay = !!playable && items.length > 0;
-    $('lib-playall').hidden = !canPlay;
-    $('lib-addall').hidden = !canPlay;
-    $('lib-actions').hidden = !canPlay && path.length <= 1;
     body().scrollTop = here().scroll || 0;
     $('lib-empty').hidden = items.length > 0;
     $('lib-allow').hidden = !blocked;
@@ -111,8 +99,7 @@
     searching = true;
     $('lib-searchbar').hidden = false;
     $('lib-bar').hidden = true;
-    $('lib-crumbs').hidden = true;
-    $('lib-actions').hidden = true;
+    $('lib-line').hidden = true;
     $('lib-list').hidden = true;
     $('lib-empty').hidden = true;
     $('lib-q').value = '';
@@ -223,8 +210,6 @@
     $('lib-up').addEventListener('click', up);
     $('lib-allow').addEventListener('click', () => Android.requestAccess());
     $('lib-choose').addEventListener('click', () => R.settings.openChooser('library'));
-    $('lib-playall').addEventListener('click', () => { if (playable) Android.play(playable); });
-    $('lib-addall').addEventListener('click', () => { if (playable) Android.enqueue(playable); });
     load();
   }
 

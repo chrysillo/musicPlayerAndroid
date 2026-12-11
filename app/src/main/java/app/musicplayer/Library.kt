@@ -25,17 +25,6 @@ class Library(context: Context) {
     companion object {
         private const val PREFS = "library"
         private const val FOLDERS = "folders"
-        // Android Auto layout hints: 1 is a list, 2 a grid.
-        private const val STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
-        private const val STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
-        private const val STYLE_LIST = 1
-        private const val STYLE_GRID = 2
-
-        /** Layout hints: on the root's extras they set the root screen, on a folder's its screen. */
-        fun styleExtras(grid: Boolean) = Bundle().apply {
-            putInt(STYLE_BROWSABLE, if (grid) STYLE_GRID else STYLE_LIST)
-            putInt(STYLE_PLAYABLE, if (grid) STYLE_GRID else STYLE_LIST)
-        }
         private const val SEARCH_RESULTS = 500
 
         @Volatile private var index: LibraryIndex? = null
@@ -54,16 +43,6 @@ class Library(context: Context) {
 
         val PERMISSION: String =
             if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-
-        /**
-         * Extras for the root: folders and tracks both as lists. A grid for folders isn't used: on a
-         * screen that also holds tracks (or the "Play all" row), Android Auto turns the folders into a
-         * horizontal strip above the list.
-         */
-        fun rootExtras() = Bundle().apply {
-            putInt(STYLE_BROWSABLE, STYLE_LIST)
-            putInt(STYLE_PLAYABLE, STYLE_LIST)
-        }
 
         fun rootItem(): MediaItem = MediaItem.Builder()
             .setMediaId(MediaIds.ROOT)
@@ -263,8 +242,7 @@ class Library(context: Context) {
         val art = s.firstPath?.let { index().trackAt(it) }?.let { ArtworkProvider.uriFor(songId(it)) }
         return MediaItem.Builder().setMediaId(MediaIds.playlist(s.id)).setMediaMetadata(
             MediaMetadata.Builder().setTitle(s.name).setIsBrowsable(true).setIsPlayable(false)
-                .setArtworkUri(art ?: ArtworkProvider.uriFor(MediaIds.playlist(s.id))).setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
-                .setExtras(styleExtras(grid = false)).build()
+                .setArtworkUri(art ?: ArtworkProvider.uriFor(MediaIds.playlist(s.id))).setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST).build()
         ).build()
     }
 
