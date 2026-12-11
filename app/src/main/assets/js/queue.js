@@ -1,10 +1,21 @@
 // The queue screen, in play order (shuffled while shuffle is on): what's played, dimmed; what's playing,
-// on a card with its progress; then what's next. Tap a row to play it, ✕ to remove it, hold it and drag
+// a row like the others with a play symbol for its picture and its own colours (progress is on the
+// playing bar); then what's next. Tap a row to play it, ✕ to remove it, hold it and drag
 // to move it (shuffle off); holding without moving, or any hold with shuffle on, opens its menu.
 (function (R) {
   const { $, el, icon, iconButton, sheet, art } = R.ui;
 
-  // The last list, for the time left and the card's progress.
+  // Whether playback is wanted: the playing row shows pause, otherwise play.
+  let wants = false;
+  function playing(on) {
+    wants = !!on;
+    const b = document.querySelector('#q-list .now .q-toggle');
+    if (!b) return;
+    b.querySelector('use').setAttribute('href', wants ? '#i-pause' : '#i-play');
+    b.setAttribute('aria-label', wants ? 'Pause' : 'Play');
+  }
+
+  // The last list, for the time left.
   let shown = { items: [], nowAt: -1, shuffled: false };
 
   const titleOf = (it) => it.title || 'Track';
@@ -30,19 +41,14 @@
       let li;
       if (i === nowAt) {
         li = el('li', 'row now');
-        li.appendChild(art(it.id, 'note'));
+        // A plain play or pause button where the artwork goes, as on the playing bar.
+        const toggle = iconButton(wants ? 'pause' : 'play', wants ? 'Pause' : 'Play', () => Android.toggle());
+        toggle.classList.add('q-toggle');
+        li.appendChild(toggle);
         const name = el('span', 'name', title);
         if (artist) name.appendChild(el('small', null, artist));
-        const prog = el('span', 'q-prog');
-        const bar = el('i');
-        bar.appendChild(el('b'));
-        prog.appendChild(bar);
-        prog.appendChild(el('span', 'q-time'));
-        name.appendChild(prog);
         li.appendChild(name);
-        const bars = icon('bars');
-        bars.classList.add('bars');
-        li.appendChild(bars);
+        li.appendChild(el('span', 'q-dur', it.dur > 0 ? R.format.time(it.dur) : ''));
       } else if (nowAt >= 0 && i < nowAt) {
         li = el('li', 'row played');
         li.appendChild(art(it.id, 'note'));
@@ -53,9 +59,9 @@
         li = el('li', 'row');
         li.appendChild(art(it.id, 'note'));
         const name = el('span', 'name', title);
-        const sub = [artist, it.dur > 0 ? R.format.time(it.dur) : ''].filter(Boolean).join(' · ');
-        if (sub) name.appendChild(el('small', null, sub));
+        if (artist) name.appendChild(el('small', null, artist));
         li.appendChild(name);
+        li.appendChild(el('span', 'q-dur', it.dur > 0 ? R.format.time(it.dur) : ''));
       }
       // Every row keeps its grip (shuffle off) and its ✕.
       if (!shuffled) li.appendChild(grip(li, i));
@@ -79,23 +85,17 @@
     if (first) scrollToNow();
   };
 
-  // From the player, every tick: the card's progress and the time left.
+  // From the player, every tick: the time left.
   let lastPos = 0;
   let lastDur = 0;
   function progress(pos, dur) {
     lastPos = pos;
     lastDur = dur;
-    const { items, nowAt, shuffled } = shown;
-    const card = document.querySelector('#q-list .now');
-    if (card) {
-      card.querySelector('.q-prog b').style.width = (dur > 0 ? Math.min(100, (pos / dur) * 100) : 0).toFixed(2) + '%';
-      card.querySelector('.q-time').textContent = R.format.time(pos) + ' / ' + R.format.time(dur);
-    }
+    const { items, nowAt } = shown;
     let left = nowAt >= 0 ? Math.max(0, dur - pos) : 0;
     for (let i = Math.max(nowAt + 1, 0); i < items.length; i++) left += items[i].dur > 0 ? items[i].dur : 0;
     const mins = Math.round(left / 60000);
-    const hint = shuffled ? 'tap to play, ✕ to remove, hold for more' : 'tap to play, ✕ to remove, drag the grip or hold to move';
-    $('q-sub').textContent = [items.length + (items.length === 1 ? ' track' : ' tracks'), mins + ' min left', hint].join(' · ');
+    $('q-sub').textContent = [items.length + (items.length === 1 ? ' track' : ' tracks'), mins + ' min left'].join(' · ');
   }
 
   // Opening the queue shows what's playing near the top, with the last played track above it.
@@ -234,5 +234,5 @@
     document.addEventListener('screen', (e) => { if (e.detail === 'queue') scrollToNow(); });
   }
 
-  R.queue = { init, progress };
+  R.queue = { init, progress, playing };
 })(window.R = window.R || {});

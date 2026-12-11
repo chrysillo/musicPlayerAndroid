@@ -129,6 +129,7 @@
   }
 
   $('set-choose').addEventListener('click', () => openChooser('settings'));
+  try { $('set-version').textContent = 'Version ' + Android.version(); } catch (e) { /* not shown */ }
   $('set-refresh').addEventListener('click', () => { Android.refresh(); R.ui.snack('Refreshing the library'); });
   $('set-eq').addEventListener('click', () => R.eq.open('settings'));
   $('ch-back').addEventListener('click', chooserBack);

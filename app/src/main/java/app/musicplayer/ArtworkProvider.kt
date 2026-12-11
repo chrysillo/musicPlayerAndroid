@@ -24,7 +24,18 @@ class ArtworkProvider : ContentProvider() {
         val BASE: Uri = Uri.parse("content://$AUTHORITY/")
         private const val SIZE = 512
 
-        fun uriFor(mediaId: String): Uri = BASE.buildUpon().appendPath(mediaId).build()
+        // Bumped when what's served for an id changes, since Android Auto caches pictures (and failures) by URI.
+        private const val VERSION = "2"
+
+        fun uriFor(mediaId: String): Uri = BASE.buildUpon().appendPath(mediaId).appendQueryParameter("v", VERSION).build()
+
+        /** For the phone's own page, which draws its own fallback: no picture means not found. */
+        fun uriForPage(mediaId: String): Uri = uriFor(mediaId).buildUpon().appendQueryParameter(NO_PLACEHOLDER, "1").build()
+        private const val NO_PLACEHOLDER = "bare"
+
+        // The "Play all" tile's picture: a play symbol, so it doesn't look like another folder.
+        private const val PLAY_ALL = "icon-play-all"
+        val PLAY_ALL_URI: Uri = BASE.buildUpon().appendPath(PLAY_ALL).build()
     }
 
     override fun onCreate() = true
@@ -33,6 +44,15 @@ class ArtworkProvider : ContentProvider() {
         if (mode != "r") throw SecurityException("Read only")
         val ctx = context ?: throw FileNotFoundException()
         val id = uri.lastPathSegment ?: throw FileNotFoundException()
+        if (id == PLAY_ALL) return playAllIcon(ctx)
+        // Anything without a picture of its own gets a plain folder or note tile, not a blank one.
+        return try { artFor(ctx, id) } catch (e: FileNotFoundException) {
+            if (uri.getQueryParameter(NO_PLACEHOLDER) != null) throw e
+            placeholder(ctx, MediaIds.isFolder(id))
+        }
+    }
+
+    private fun artFor(ctx: android.content.Context, id: String): ParcelFileDescriptor {
         // Only tracks in the music library, and folders holding them.
         val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
         val folder = MediaIds.isFolder(id)
@@ -52,6 +72,36 @@ class ArtworkProvider : ContentProvider() {
         }
         if (folder) Library.rememberFolderArt(id, null)
         throw FileNotFoundException()
+    }
+
+    private fun playAllIcon(ctx: android.content.Context): ParcelFileDescriptor {
+        val file = File(ctx.cacheDir, "play_all.png")
+        if (!file.exists()) {
+            val tmp = File(ctx.cacheDir, "play_all.tmp")
+            ctx.resources.openRawResource(R.raw.play_all).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            tmp.renameTo(file)
+        }
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    /** A grey tile with a folder or music note on it, drawn once into the cache. */
+    private fun placeholder(ctx: android.content.Context, folder: Boolean): ParcelFileDescriptor {
+        val file = File(ctx.cacheDir, if (folder) "art_folder.jpg" else "art_track.jpg")
+        if (!file.exists()) {
+            val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.drawColor(0xFF3A3A3C.toInt())
+            val icon = ctx.getDrawable(if (folder) R.drawable.ic_art_folder else R.drawable.ic_art_track)
+                ?: throw FileNotFoundException()
+            val inset = SIZE * 3 / 10
+            icon.setBounds(inset, inset, SIZE - inset, SIZE - inset)
+            icon.setTint(0xFFB0B0B5.toInt())
+            icon.draw(canvas)
+            val tmp = File(ctx.cacheDir, "art_placeholder.tmp")
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            tmp.renameTo(file)
+        }
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     private fun open(dir: File, track: Uri): ParcelFileDescriptor {
@@ -99,7 +149,7 @@ class ArtworkProvider : ContentProvider() {
         }
     }
 
-    override fun getType(uri: Uri): String = "image/jpeg"
+    override fun getType(uri: Uri): String = if (uri == PLAY_ALL_URI) "image/png" else "image/jpeg"
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0

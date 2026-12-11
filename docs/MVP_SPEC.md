@@ -52,10 +52,15 @@ The app can't decide whether it appears full screen or in a smaller card. On wid
 Because of that, the app **can't offer its own toggle between a standard and a full-screen view**. This limitation is recorded in the README under Known debt.
 
 The closest supported options, all of which make the most of the space the host gives:
-- **Content-style hints** (`DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE_HINT` / `_PLAYABLE_HINT`): folders that hold albums show as a grid, and tracks show as a list.
+- **Content-style hints** (`DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE_HINT` / `_PLAYABLE_HINT`): screens of folders are grids, screens of tracks are lists; a folder's own tracks sit behind a "Songs" tile so no screen mixes the two (see ANDROID_AUTO_DESIGN.md).
 - **Large artwork.** Artwork is served at full resolution through a ContentProvider. The provider isn't exported, and Android Auto gets access through per-URI grants.
 - **Custom now-playing commands** (`CommandButton` / custom layout), for example shuffle and repeat.
 - **Search** (`onSearch`), so the user can find tracks without scrolling deep lists.
+- **Folders open when tapped.** Folders are browsable but not playable. Each folder starts with a "Play all" row, and every folder and track row has an **Add to queue** custom browse action.
+
+Also host-controlled, so not possible: removing the arrow on folder rows, per-item buttons (such as remove) in Android Auto's queue view, and the mockups' side-by-side layout with Folders / Queue / Now playing tabs.
+
+Design constraints for car mockups are in [ANDROID_AUTO_DESIGN.md](ANDROID_AUTO_DESIGN.md).
 
 All of these are templated. Android Auto's driver-distraction limits on list length, browse depth and text apply automatically.
 

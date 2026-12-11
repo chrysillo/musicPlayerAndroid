@@ -28,6 +28,22 @@ object MediaIds {
 
     fun isValid(id: String) = id == ROOT || uriOf(id) != null
 
+    // Android Auto's "Play all" row at the top of a folder: "p:" followed by the folder's id.
+    private const val PLAY_ALL = "p:"
+    fun playAll(folderId: String) = PLAY_ALL + folderId
+
+    // Android Auto's "Songs" tile: a folder's own tracks, split off so folder screens hold only tiles.
+    private const val SONGS = "s:"
+    fun songs(folderId: String) = SONGS + folderId
+
+    /** The folder whose tracks a "Songs" id lists, or null if [id] isn't a valid one. */
+    fun songsFolder(id: String): String? =
+        if (id.startsWith(SONGS)) id.substring(SONGS.length).takeIf { isFolder(it) && uriOf(it) != null } else null
+
+    /** The folder a "Play all" id plays, or null if [id] isn't a valid one. */
+    fun playAllFolder(id: String): String? =
+        if (id.startsWith(PLAY_ALL)) id.substring(PLAY_ALL.length).takeIf { isFolder(it) && uriOf(it) != null } else null
+
     /** A file name without its extension, for a track's title until its tags are read. */
     fun title(fileName: String): String {
         val dot = fileName.lastIndexOf('.')

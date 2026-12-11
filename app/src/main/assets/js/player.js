@@ -58,6 +58,7 @@
     $('mini-play-icon').setAttribute('href', icon);
     $('np-play').setAttribute('aria-label', s.wants ? 'Pause' : 'Play');
     $('mini-play').setAttribute('aria-label', s.wants ? 'Pause' : 'Play');
+    if (R.queue && R.queue.playing) R.queue.playing(s.wants);
     $('np-next').disabled = !s.canNext;
     $('mini-next').disabled = !s.canNext;
     $('np-shuffle').classList.toggle('on', s.shuffle);
@@ -163,7 +164,8 @@
     $('np-upnext').addEventListener('click', () => R.ui.show('queue'));
     $('mini').addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
-      R.ui.show('playing');
+      // From the library it opens the queue; elsewhere, Now playing.
+      R.ui.show(miniTarget(R.ui.screen()));
     });
     $('np-play').addEventListener('click', () => Android.toggle());
     $('mini-play').addEventListener('click', () => Android.toggle());
@@ -184,5 +186,8 @@
     });
   }
 
-  R.player = { init, upNext, from: () => from };
+  // Where tapping the mini player goes: the queue from the library, otherwise Now playing.
+  function miniTarget(screen) { return screen === 'library' ? 'queue' : 'playing'; }
+
+  R.player = { init, upNext, miniTarget, from: () => from };
 })(window.R = window.R || {});

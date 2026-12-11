@@ -122,7 +122,7 @@ class MainActivity : Activity() {
                 val id = request.url.lastPathSegment
                 val stream = try {
                     if (id == null || !MediaIds.isValid(id)) null
-                    else contentResolver.openInputStream(ArtworkProvider.uriFor(id))
+                    else contentResolver.openInputStream(ArtworkProvider.uriForPage(id))
                 } catch (e: Exception) {
                     null
                 }
@@ -396,6 +396,8 @@ class MainActivity : Activity() {
 
     /** What the page can call. Arguments come from the page, so each is checked. */
     private inner class Bridge {
+        @JavascriptInterface fun version(): String = BuildStamp.of(this@MainActivity)
+
         @JavascriptInterface fun ready() = main.post {
             pageReady = true
             early.toList().also { early.clear() }.forEach { web.evaluateJavascript(it, null) }

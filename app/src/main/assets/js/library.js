@@ -82,11 +82,7 @@
     list.textContent = '';
     const dirs = items.filter((it) => it.folder);
     const tracks = items.filter((it) => !it.folder);
-    // Labelled sections only when a folder holds both.
-    const both = dirs.length > 0 && tracks.length > 0;
-    if (both) list.appendChild(el('li', 'section', 'Folders · ' + dirs.length));
     dirs.forEach((it) => list.appendChild(folderRow(it)));
-    if (both) list.appendChild(el('li', 'section', 'Tracks · ' + tracks.length));
     tracks.forEach((it) => list.appendChild(trackRow(it)));
     // Play all and Add to queue need something to play; Up is there in any folder below the top.
     const canPlay = !!playable && items.length > 0;
@@ -140,22 +136,12 @@
     songs = songs || [];
     const list = $('lib-results');
     list.textContent = '';
-    if (items.length && songs.length) list.appendChild(el('li', 'section', 'Folders'));
-    items.forEach((it) => {
-      const li = el('li', 'row');
-      li.appendChild(art(it.id, 'folder'));
-      const name = el('span', 'name', it.name);
-      if (it.where) name.appendChild(el('small', 'where', it.where));
-      li.appendChild(name);
-      li.appendChild(el('span', 'count', String(it.count)));
-      li.addEventListener('click', () => {
-        // Opens it as if browsed to, so Back walks up through its parent folders.
-        path = [path[0]].concat(it.chain.map((c) => ({ id: c.id, name: c.name, scroll: 0 })));
-        closeSearch();
-      });
-      list.appendChild(li);
-    });
-    if (songs.length) list.appendChild(el('li', 'section', 'Songs'));
+    // The same rows as browsing, folders then songs, with no headings between them.
+    items.forEach((it) => list.appendChild(folderRow(it, () => {
+      // Opens it as if browsed to, so Back walks up through its parent folders.
+      path = [path[0]].concat(it.chain.map((c) => ({ id: c.id, name: c.name, scroll: 0 })));
+      closeSearch();
+    })));
     // A song plays its own folder from there, like tapping it while browsing.
     songs.forEach((it) => list.appendChild(trackRow(it, it.folder)));
     list.hidden = false;
@@ -179,21 +165,13 @@
     load();
   };
 
-  function menuButton(name, run) {
-    return iconButton('more', 'More for ' + name, run);
-  }
-
-  // A folder: its artwork with a folder badge and an add-to-queue button; tapping goes in. Hold it for more.
-  function folderRow(it) {
+  // A folder: its artwork, its name and an add-to-queue button; tapping goes in. Hold it for more.
+  // No labels, badges or counts saying it's a folder. onOpen: what tapping does (browsing by default).
+  function folderRow(it, onOpen) {
     const li = el('li', 'row folder');
-    const wrap = el('span', 'badge-wrap');
-    wrap.appendChild(art(it.id, 'folder'));
-    const badge = el('span', 'badge');
-    badge.appendChild(icon('folder'));
-    wrap.appendChild(badge);
-    li.appendChild(wrap);
+    li.appendChild(art(it.id, 'folder'));
     const name = el('span', 'name', it.name);
-    if (it.sub) name.appendChild(el('small', null, it.sub));
+    if (it.where) name.appendChild(el('small', 'where', it.where));
     li.appendChild(name);
     const menu = () => sheet(it.name, [
       { label: 'Play all in this folder', icon: 'play', run: () => Android.play(it.id) },
@@ -204,7 +182,7 @@
     // Adds the whole folder to the queue in one tap, as Android Auto offers beside each folder.
     li.appendChild(iconButton('addq', 'Add ' + it.name + ' to queue', () => Android.enqueue(it.id)));
     onHold(li, menu);
-    li.addEventListener('click', () => open(it.id, it.name));
+    li.addEventListener('click', onOpen || (() => open(it.id, it.name)));
     return li;
   }
 
@@ -222,7 +200,7 @@
       { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
       { label: 'Delete file', icon: 'trash', danger: true, run: () => R.tags.remove({ id: it.id, name: it.name }) }
     ]);
-    li.appendChild(menuButton(it.name, menu));
+    li.appendChild(iconButton('addq', 'Add ' + it.name + ' to queue', () => Android.enqueue(it.id)));
     onHold(li, menu);
     // Tapping a track plays its folder from there, like an album.
     li.addEventListener('click', () => Android.playFrom(folderId || here().id, it.id));

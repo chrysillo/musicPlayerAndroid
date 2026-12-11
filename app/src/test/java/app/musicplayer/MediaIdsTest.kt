@@ -39,4 +39,16 @@ class MediaIdsTest {
         ).map { it.name }
         assertEquals(listOf("A", "b", "2 Two.mp3", "02 Two.mp3", "10 Ten.mp3"), sorted)
     }
+
+    @Test fun playAllRoundTrips() {
+        val folder = MediaIds.folder(uri)
+        assertEquals(folder, MediaIds.playAllFolder(MediaIds.playAll(folder)))
+        assertFalse(MediaIds.isValid(MediaIds.playAll(folder)))
+    }
+
+    @Test fun playAllRejectsNonFolders() {
+        assertNull(MediaIds.playAllFolder(MediaIds.playAll(MediaIds.track(uri))))
+        assertNull(MediaIds.playAllFolder(MediaIds.playAll(MediaIds.ROOT)))
+        assertNull(MediaIds.playAllFolder(MediaIds.folder(uri)))
+    }
 }

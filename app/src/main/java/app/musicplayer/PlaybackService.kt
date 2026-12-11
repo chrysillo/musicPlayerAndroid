@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -15,6 +16,7 @@ import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.LibraryResult
 import android.os.Bundle
 import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
@@ -47,6 +49,8 @@ class PlaybackService : MediaLibraryService() {
         // Buttons beside the transport controls, in the notification and on Android Auto.
         private val SHUFFLE = SessionCommand("app.musicplayer.SHUFFLE", Bundle.EMPTY)
         private val REPEAT = SessionCommand("app.musicplayer.REPEAT", Bundle.EMPTY)
+        // Android Auto's per-row browse action; the host sends it with the row's media id.
+        private val ADD_TO_QUEUE = SessionCommand("app.musicplayer.ADD_TO_QUEUE", Bundle.EMPTY)
     }
 
     private var session: MediaLibrarySession? = null
@@ -88,7 +92,8 @@ class PlaybackService : MediaLibraryService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaLibrarySession.Builder(this, player, Callback()).setSessionActivity(open).build()
+        session = MediaLibrarySession.Builder(this, player, Callback()).setSessionActivity(open)
+            .setCommandButtonsForMediaItems(listOf(queueButton())).build()
         restore()
         restoreModes()
         updateButtons()
@@ -275,6 +280,77 @@ class PlaybackService : MediaLibraryService() {
             session.isAutoCompanionController(controller) ||
             packageManager.checkPermission(Library.PERMISSION, controller.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
+    /** The Add to queue action Android Auto shows on each row that lists it (see [queueable]). */
+    @OptIn(UnstableApi::class)
+    private fun queueButton() = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+        .setDisplayName("Add to queue")
+        .setSessionCommand(ADD_TO_QUEUE)
+        .setCustomIconResId(R.drawable.ic_queue_add)
+        .build()
+
+    /** A car row: the Add to queue action, and for a folder whether its own screen is a grid or a list. */
+    private fun queueable(item: MediaItem): MediaItem {
+        val extras = Bundle(item.mediaMetadata.extras ?: Bundle.EMPTY).apply {
+            if (Library.isFolderItem(item)) putAll(Library.styleExtras(library.hasSubfolders(item.mediaId)))
+        }
+        val meta = item.mediaMetadata.buildUpon().setExtras(extras).setSupportedCommands(listOf(ADD_TO_QUEUE.customAction))
+        return item.buildUpon().setMediaMetadata(meta.build()).build()
+    }
+
+    /**
+     * A screen's rows for Android Auto (see [CarRows.plan]): every folder and track carries the Add
+     * to queue action, and every folder tells the host whether its own screen is a grid or a list.
+     */
+    private fun carRows(parentId: String, children: List<MediaItem>): List<MediaItem> {
+        val folders = children.filter(Library::isFolderItem)
+        val tracks = children.filterNot(Library::isFolderItem)
+        val single = if (parentId == MediaIds.ROOT) library.rootFolders().singleOrNull()?.mediaId else null
+        val plan = CarRows.plan(parentId, single, folders.size, tracks.size)
+        val art = plan.playAll?.let(ArtworkProvider::uriFor)
+        val playAll = plan.playAll?.let {
+            MediaItem.Builder().setMediaId(MediaIds.playAll(it)).setMediaMetadata(
+                MediaMetadata.Builder().setTitle("Play all")
+                    .setIsBrowsable(false).setIsPlayable(true)
+                    .setArtworkUri(ArtworkProvider.PLAY_ALL_URI).setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST).build()
+            ).build()
+        }
+        val songs = plan.songs?.let {
+            MediaItem.Builder().setMediaId(it).setMediaMetadata(
+                MediaMetadata.Builder().setTitle("Songs")
+                    .setIsBrowsable(true).setIsPlayable(false).setArtworkUri(art)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                    .setExtras(Library.styleExtras(grid = false)).build()
+            ).build()
+        }
+        val shown = if (songs != null) folders else children
+        return listOfNotNull(playAll) + shown.map(::queueable) + listOfNotNull(songs)
+    }
+
+    /**
+     * The car's first screen: the chosen music folders themselves, not what's inside them. Android
+     * Auto turns the first screen's folders into tabs along the top, so one folder ("Music") gives a
+     * single tab instead of a bar of subfolders; its own screen is then the grid. The build stamp
+     * goes under the first one, so the car shows which build is running.
+     */
+    private fun carRoot(): List<MediaItem> = library.rootFolders().mapIndexed { i, item ->
+        val row = queueable(item)
+        if (i > 0) row else row.buildUpon().setMediaMetadata(
+            row.mediaMetadata.buildUpon().setSubtitle(BuildStamp.of(this)).build()
+        ).build()
+    }
+
+    /** The rows of a "Songs" tile: the folder's own tracks, as a list (its Play all is on the folder's screen). */
+    private fun songRows(folderId: String): List<MediaItem>? =
+        library.children(folderId)?.filterNot(Library::isFolderItem)?.let { tracks ->
+            carRows(folderId, tracks).filterNot { MediaIds.playAllFolder(it.mediaId) != null }
+        }
+
+    /** The root's extras: its layout, plus the Add to queue action Android Auto shows on each row. */
+    private fun rootExtrasFor(): Bundle {
+        val grid = library.children(MediaIds.ROOT)?.any(Library::isFolderItem) == true
+        return Library.rootExtras().apply { putAll(Library.styleExtras(grid)) }
+    }
+
     // Search results kept for the controller that asked, until it asks again.
     private val searches = java.util.concurrent.ConcurrentHashMap<String, List<MediaItem>>()
 
@@ -300,7 +376,7 @@ class PlaybackService : MediaLibraryService() {
                     // Unknown package: it goes without artwork.
                 }
             }
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(SHUFFLE).add(REPEAT).build()
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(SHUFFLE).add(REPEAT).add(ADD_TO_QUEUE).build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
                 .setMediaButtonPreferences(buttons())
@@ -313,6 +389,18 @@ class PlaybackService : MediaLibraryService() {
             when (customCommand.customAction) {
                 SHUFFLE.customAction -> player.shuffleModeEnabled = !player.shuffleModeEnabled
                 REPEAT.customAction -> player.repeatMode = Modes.nextRepeat(player.repeatMode)
+                ADD_TO_QUEUE.customAction -> {
+                    val id = CarRows.queueTarget(args.getString(MediaConstants.EXTRA_KEY_MEDIA_ID))
+                        ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                    work.execute {
+                        val tracks = library.tracks(id)
+                        if (tracks.isNotEmpty()) main.post {
+                            val wasEmpty = player.mediaItemCount == 0
+                            player.addMediaItems(tracks)
+                            if (wasEmpty) player.prepare()
+                        }
+                    }
+                }
                 else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -321,13 +409,19 @@ class PlaybackService : MediaLibraryService() {
         override fun onGetLibraryRoot(
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?
         ): ListenableFuture<LibraryResult<MediaItem>> =
-            Futures.immediateFuture(LibraryResult.ofItem(Library.rootItem(), LibraryParams.Builder().setExtras(Library.rootExtras()).build()))
+            work.submit<LibraryResult<MediaItem>> {
+                LibraryResult.ofItem(Library.rootItem(), LibraryParams.Builder().setExtras(rootExtrasFor()).build())
+            }
 
         override fun onGetChildren(
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String,
             page: Int, pageSize: Int, params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = work.submit<LibraryResult<ImmutableList<MediaItem>>> {
-            val all = if (MediaIds.isValid(parentId)) library.children(parentId) else null
+            // The phone's own screens list the plain folder; the car rows (Play all, Songs) are for other controllers.
+            val car = browser.packageName != packageName
+            val all = (if (car) MediaIds.songsFolder(parentId)?.let(::songRows) else null)
+                ?: (if (car && parentId == MediaIds.ROOT) carRoot() else null)
+                ?: (if (MediaIds.isValid(parentId)) library.children(parentId) else null)?.let { if (car) carRows(parentId, it) else it }
             if (all == null || page < 0 || pageSize < 1) {
                 LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
             } else {
@@ -360,6 +454,7 @@ class PlaybackService : MediaLibraryService() {
                     // "Play <something>" by voice, from Android Auto or the assistant.
                     id.isEmpty() && query != null -> library.search(query).filterNot(Library::isFolderItem)
                         .map { Library.queueItem(it) }
+                    MediaIds.playAllFolder(id) != null -> library.tracks(MediaIds.playAllFolder(id)!!)
                     !MediaIds.isValid(id) -> emptyList()
                     MediaIds.isFolder(id) -> library.tracks(id)
                     else -> listOfNotNull(library.item(id)?.let { Library.queueItem(it) })

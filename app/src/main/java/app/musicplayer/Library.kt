@@ -29,6 +29,13 @@ class Library(context: Context) {
         private const val STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
         private const val STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
         private const val STYLE_LIST = 1
+        private const val STYLE_GRID = 2
+
+        /** Layout hints: on the root's extras they set the root screen, on a folder's its screen. */
+        fun styleExtras(grid: Boolean) = Bundle().apply {
+            putInt(STYLE_BROWSABLE, if (grid) STYLE_GRID else STYLE_LIST)
+            putInt(STYLE_PLAYABLE, if (grid) STYLE_GRID else STYLE_LIST)
+        }
         private const val SEARCH_RESULTS = 500
 
         @Volatile private var index: LibraryIndex? = null
@@ -48,7 +55,11 @@ class Library(context: Context) {
         val PERMISSION: String =
             if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
-        /** Extras for the root, which tell Android Auto to show folders and tracks as lists. */
+        /**
+         * Extras for the root: folders and tracks both as lists. A grid for folders isn't used: on a
+         * screen that also holds tracks (or the "Play all" row), Android Auto turns the folders into a
+         * horizontal strip above the list.
+         */
         fun rootExtras() = Bundle().apply {
             putInt(STYLE_BROWSABLE, STYLE_LIST)
             putInt(STYLE_PLAYABLE, STYLE_LIST)
@@ -61,11 +72,14 @@ class Library(context: Context) {
                     .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
             ).build()
 
-        /** A folder: it can be browsed, and played (its own tracks, in order). */
+        /**
+         * A folder: browsed only, so tapping it in Android Auto opens it. It's played from its
+         * "Play all" row or queued with the Add to queue action.
+         */
         fun folderItem(id: String, name: String, subtitle: String? = null): MediaItem = MediaItem.Builder()
             .setMediaId(id)
             .setMediaMetadata(
-                MediaMetadata.Builder().setTitle(name).setSubtitle(subtitle).setIsBrowsable(true).setIsPlayable(true)
+                MediaMetadata.Builder().setTitle(name).setSubtitle(subtitle).setIsBrowsable(true).setIsPlayable(false)
                     .setArtworkUri(ArtworkProvider.uriFor(id))
                     .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
             ).build()
@@ -196,6 +210,10 @@ class Library(context: Context) {
         if (!idx.hasMusic(dir)) return emptyList()
         return idx.subfolders(dir).map(::folderFrom) + idx.tracks(dir).map(::trackFrom)
     }
+
+    /** Whether a folder has subfolders, so its Android Auto screen is a grid. */
+    fun hasSubfolders(id: String): Boolean =
+        MediaIds.isFolder(id) && MediaIds.uriOf(id)?.let { index().subfolders(it).isNotEmpty() } == true
 
     /** Every track in a folder and its subfolders, in browsing order, or a track itself, ready for the queue. */
     fun tracks(id: String): List<MediaItem> = when {

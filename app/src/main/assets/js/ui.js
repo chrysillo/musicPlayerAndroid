@@ -61,7 +61,7 @@
     s.textContent = text;
     s.hidden = false;
     clearTimeout(snackTimer);
-    snackTimer = setTimeout(() => { s.hidden = true; }, 3500);
+    snackTimer = setTimeout(() => { s.hidden = true; }, 1500);
   }
 
   let current = 'library';

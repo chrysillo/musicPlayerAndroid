@@ -77,10 +77,6 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .art.has svg { visibility: hidden; }
 .row.folder .art { width: 58px; height: 58px; border-radius: calc(var(--art) + 2px); }
 .row.track .art { width: 46px; height: 46px; border-radius: 50%; }
-/* A folder's artwork carries a small folder badge, so folders and albums can't be mistaken for songs. */
-.badge-wrap { position: relative; flex: none; display: inline-flex; }
-.badge { position: absolute; right: -5px; bottom: -5px; width: 24px; height: 24px; border-radius: 8px; background: var(--bg); color: var(--fold); display: grid; place-items: center; }
-.badge svg { width: 16px; height: 16px; stroke-width: 2.2; }
 
 /* Library: where you are, and the open folder's actions */
 .crumbs { display: flex; align-items: center; gap: 6px; padding: 0 16px 14px 20px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
@@ -204,14 +200,19 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 #q-list .row.played { min-height: 50px; opacity: .55; }
 #q-list .row.played .art { width: 34px; height: 34px; border-radius: var(--art); }
 #q-list .row.played .name { font-size: 14px; }
-#q-list .row.now { margin: 10px 12px; padding: 12px; border-radius: calc(var(--rad) + 4px); background: var(--hl); }
-#q-list .row.now .art { width: 64px; height: 64px; }
-#q-list .row.now .name { font-size: 16px; font-weight: 700; color: var(--acct); }
-#q-list .row.now .name small { color: var(--txt); opacity: .8; font-weight: 400; }
-#q-list .row.now .bars { width: 30px; color: var(--acc2); }
-.q-prog { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; font-weight: 400; color: var(--txt); font-variant-numeric: tabular-nums; }
-.q-prog i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.q-prog i b { display: block; height: 100%; width: 0; background: var(--acc); }
+/* The playing row: the same size, alignment and colours as the others; only its background differs. */
+#q-list .row.now { background: var(--hl); }
+/* Its play/pause takes the artwork's place and width, with no background. */
+#q-list .row.now .q-toggle { flex: none; width: 44px; height: 44px; color: var(--txt); }
+#q-list .row.now .q-toggle svg { width: 40px; height: 40px; }
+/* Length, grip and ✕ are columns at the right, close together and centred on the row; the title and
+   artist give way to them. */
+/* Even edges: the ✕'s own space (8px each side of its icon) plus 2px matches the 10px on the left. */
+#q-list .row { gap: 0; padding-left: 10px; padding-right: 2px; }
+#q-list .row > .art, #q-list .row > .q-toggle { margin-right: 14px; }
+#q-list .q-dur { flex: none; min-width: 40px; margin-left: 8px; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#q-list .grip { width: 34px; }
+#q-list .row > .icon { width: 36px; }
 #q-list .section { padding: 8px 20px 4px; }
 /* Queue: hold the grip and drag to reorder. */
 .grip { width: 40px; height: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--muted); touch-action: none; }

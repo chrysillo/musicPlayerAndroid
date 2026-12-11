@@ -1,6 +1,6 @@
 # Music Player (Android)
 
-Plays the music on your phone and SD card by folder: choose your music folder in Settings, browse it, and build a play queue. Playback continues in the background with a notification and lock-screen controls, over Bluetooth and on Android Auto. Supports MP3, FLAC and M4A. The full specification is in [docs/MVP_SPEC.md](docs/MVP_SPEC.md).
+Plays the music on your phone and SD card by folder: choose your music folder in Settings, browse it, and build a play queue. Playback continues in the background with a notification and lock-screen controls, over Bluetooth and on Android Auto. Supports MP3, FLAC and M4A. The full specification is in [docs/MVP_SPEC.md](docs/MVP_SPEC.md). Before designing anything for the car, read [docs/ANDROID_AUTO_DESIGN.md](docs/ANDROID_AUTO_DESIGN.md).
 
 ## Running it
 1. Open this folder in Android Studio and let Gradle sync.
