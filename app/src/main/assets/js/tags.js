@@ -146,20 +146,30 @@
     const grid = $('cv-grid');
     grid.textContent = '';
     if (!list) { $('cv-status').textContent = message; return; }
-    let shown = 0;
+    // Albums with no cover stay, marked, so "found but no artwork" reads differently from "found nothing".
+    let pending = list.length;
+    let covers = 0;
+    const settle = () => {
+      if (--pending > 0) return;
+      $('cv-status').textContent = covers
+        ? 'Tap a cover to see it larger.'
+        : 'Found ' + list.length + (list.length === 1 ? ' album' : ' albums') + ', but none has a cover.';
+    };
     list.forEach((r) => {
       const card = el('button', 'cv-card');
       const img = new Image();
       img.alt = '';
       img.src = r.thumb;
-      // Albums the archive has no cover for are dropped.
-      img.onload = () => { card.hidden = false; shown++; $('cv-status').textContent = 'Tap a cover to see it larger.'; };
-      img.onerror = () => { card.remove(); if (!grid.children.length) $('cv-status').textContent = 'No covers found.'; };
-      card.hidden = true;
+      img.onload = () => { covers++; card.addEventListener('click', () => preview(r)); settle(); };
+      img.onerror = () => {
+        card.disabled = true;
+        card.classList.add('none');
+        img.replaceWith(el('span', 'cv-none muted', 'No cover'));
+        settle();
+      };
       card.appendChild(img);
       card.appendChild(el('span', 'cv-name', r.title));
-      card.appendChild(el('span', 'cv-sub muted', [r.artist, r.year, r.type].filter(Boolean).join(' · ')));
-      card.addEventListener('click', () => preview(r));
+      card.appendChild(el('span', 'cv-sub muted', [r.artist, r.year, r.type, r.source].filter(Boolean).join(' · ')));
       grid.appendChild(card);
     });
     $('cv-status').textContent = list.length ? 'Loading covers…' : 'No albums found. Check the artist and album fields.';

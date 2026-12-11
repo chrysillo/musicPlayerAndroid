@@ -719,7 +719,7 @@ class MainActivity : Activity() {
                     else online.search(artist.take(200), album.take(200), title.take(200)) to null
                 } catch (e: Exception) {
                     android.util.Log.w("MusicPlayer", "Cover search failed", e)
-                    null to "MusicBrainz isn't answering right now. Try again in a minute."
+                    null to "The cover sites aren't answering right now. Try again in a minute."
                 }
                 js("window.onArtResults && onArtResults(${result.first ?: "null"}, ${JSONObject.quote(result.second ?: "")})")
             }

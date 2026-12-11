@@ -262,6 +262,8 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .cv-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 4px 16px 24px; align-content: start; }
 .cv-card { display: flex; flex-direction: column; gap: 4px; text-align: left; background: none; border: 0; padding: 0; color: var(--txt); font: inherit; }
 .cv-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: calc(var(--art) + 2px); background: var(--surf2); }
+.cv-none { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; border-radius: calc(var(--art) + 2px); background: var(--surf2); font-size: 13px; }
+.cv-card.none { opacity: .6; }
 .cv-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-sub { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-preview { position: absolute; inset: 0; background: rgba(0,0,0,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; }

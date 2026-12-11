@@ -11,8 +11,8 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Finds album covers online, only when asked and only on Wi-Fi: MusicBrainz for the albums, the
- * Cover Art Archive for their pictures. Nothing about the user is sent, only the artist, album or
+ * Finds album covers online, only when asked and only on Wi-Fi: Apple's iTunes search, and
+ * MusicBrainz for the albums with the Cover Art Archive for their pictures. Nothing about the user is sent, only the artist, album or
  * title being searched for. Network calls; never on the main thread.
  */
 class OnlineArt(private val ctx: Context) {
@@ -22,6 +22,15 @@ class OnlineArt(private val ctx: Context) {
         private const val RESULTS = 16
         // Fewer albums than this, and a looser search is tried too.
         private const val ENOUGH = 6
+
+        private const val ITUNES = "it:"
+
+        /** An iTunes artwork URL at [size] px; null unless it's Apple's artwork host over https. */
+        fun itunesArt(url: String, size: Int): String? {
+            val u = try { URL(url) } catch (e: Exception) { return null }
+            if (u.protocol != "https" || !u.host.endsWith(".mzstatic.com")) return null
+            return url.replace(Regex("/\\d+x\\d+(bb)?\\.(jpg|png|webp)$"), "/${size}x${size}bb.jpg")
+        }
 
         fun thumb(groupId: String) = "https://coverartarchive.org/release-group/$groupId/front-250"
         private fun large(groupId: String, size: Int) = "https://coverartarchive.org/release-group/$groupId/front-$size"
@@ -40,6 +49,39 @@ class OnlineArt(private val ctx: Context) {
      * then more loosely while too few albums are found.
      */
     fun search(artist: String, album: String, title: String): JSONArray {
+        // Each source on its own: one failing still leaves the other's albums.
+        val apple = try { itunes(artist, album, title) } catch (e: Exception) { null }
+        val brainz = try { musicBrainz(artist, album, title) } catch (e: Exception) { null }
+        if (apple == null && brainz == null) throw IllegalStateException("No source answered")
+        val out = JSONArray()
+        listOfNotNull(apple, brainz).forEach { a -> for (i in 0 until a.length()) out.put(a.get(i)) }
+        return out
+    }
+
+    /** iTunes albums, which always come with a cover. */
+    private fun itunes(artist: String, album: String, title: String): JSONArray {
+        val words = listOf(artist, album.ifEmpty { title }).filter { it.isNotBlank() }.joinToString(" ")
+        val out = JSONArray()
+        if (words.isBlank()) return out
+        val entity = if (album.isEmpty() && title.isNotEmpty()) "song" else "album"
+        val url = "https://itunes.apple.com/search?media=music&limit=25&entity=$entity&term=" + URLEncoder.encode(words, "UTF-8")
+        val results = JSONObject(String(get(url), Charsets.UTF_8)).optJSONArray("results") ?: return out
+        val seen = HashSet<Long>()
+        for (i in 0 until results.length()) {
+            val r = results.optJSONObject(i) ?: continue
+            val art = r.optString("artworkUrl100")
+            val thumb = itunesArt(art, 250) ?: continue
+            if (!seen.add(r.optLong("collectionId")) || out.length() >= RESULTS) continue
+            out.put(
+                JSONObject().put("id", ITUNES + art).put("title", r.optString("collectionName"))
+                    .put("artist", r.optString("artistName")).put("year", r.optString("releaseDate").take(4))
+                    .put("type", "").put("source", "iTunes").put("thumb", thumb)
+            )
+        }
+        return out
+    }
+
+    private fun musicBrainz(artist: String, album: String, title: String): JSONArray {
         val out = JSONArray()
         val seen = HashSet<String>()
         CoverQuery.attempts(artist, album, title).forEachIndexed { i, (entity, query) ->
@@ -61,7 +103,7 @@ class OnlineArt(private val ctx: Context) {
                     .put("artist", fallbackArtist)
                     .put("year", (group?.optString("first-release-date").orEmpty()).take(4))
                     .put("type", group?.optString("primary-type").orEmpty())
-                    .put("thumb", thumb(id))
+                    .put("source", "MusicBrainz").put("thumb", thumb(id))
             )
         }
         fun credit(o: JSONObject): String =
@@ -86,6 +128,11 @@ class OnlineArt(private val ctx: Context) {
 
     /** The album's front cover, as large as the archive has up to 1200 px. */
     fun download(groupId: String): ByteArray {
+        if (groupId.startsWith(ITUNES)) {
+            val art = groupId.removePrefix(ITUNES)
+            val big = requireNotNull(itunesArt(art, 1200)) { "Bad id" }
+            return try { get(big) } catch (e: Exception) { get(requireNotNull(itunesArt(art, 600))) }
+        }
         require(Regex("[0-9a-f-]{36}").matches(groupId)) { "Bad id" }
         return try { get(large(groupId, 1200)) } catch (e: Exception) { get(large(groupId, 500)) }
     }
