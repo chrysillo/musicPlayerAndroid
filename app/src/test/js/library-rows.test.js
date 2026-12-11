@@ -136,10 +136,11 @@ test('search results use the same rows, with no headings or counts', () => {
   for (const row of rows(list)) assert.strictEqual(buttons(row).length, 1);
 });
 
-test('messages at the bottom go away quickly', () => {
+test('messages at the bottom go away quickly; one with Undo stays a few seconds', () => {
   const src = fs.readFileSync(path.join(JS, 'ui.js'), 'utf8');
-  const ms = Number(/snackTimer = setTimeout\([^,]+,\s*(\d+)\)/.exec(src)[1]);
-  assert.ok(ms <= 1500, 'snackbar stays ' + ms + ' ms');
+  const m = /snackTimer = setTimeout\([^,]+,\s*action \? (\d+) : (\d+)\)/.exec(src);
+  assert.ok(Number(m[2]) <= 1500, 'snackbar stays ' + m[2] + ' ms');
+  assert.ok(Number(m[1]) <= 6000, 'with Undo it stays ' + m[1] + ' ms');
 });
 
 test('the playing song in the queue has no bars icon', () => {
@@ -155,7 +156,7 @@ test('no playback bar: only a progress line, in Library and Queue', () => {
   assert.doesNotMatch(mini, /<button|<img/, 'no buttons or artwork, just the line');
 });
 
-test('the playing row in the queue lines up with the others, with a plain play or pause button for its picture', () => {
+test('the playing row in the queue keeps its artwork, with play or pause over it, and tapping it toggles', () => {
   const env = load();
   const ctx = vm.createContext(env.window);
   for (const f of ['format.js', 'sortable.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
@@ -169,16 +170,41 @@ test('the playing row in the queue lines up with the others, with a plain play o
   assert.strictEqual(now.children.length, next.children.length, 'same number of parts, so the ✕ lines up');
   assert.strictEqual(now.children[1].className, next.children[1].className, 'the title sits where the others do');
   assert.ok(!now.all().some((c) => /q-prog|q-time/.test(c.className)), 'no progress bar: the playing bar has it');
-  assert.ok(!now.all().some((c) => c.tagName === 'img' || /\bart\b/.test(c.className)), 'no artwork box');
-  const toggle = now.children[0];
-  assert.strictEqual(toggle.tagName, 'button');
-  const href = () => toggle.all().find((c) => c.tagName === 'use').getAttribute('href');
+  const pic = now.children[0];
+  assert.match(pic.className, /\bart\b/, 'its artwork, like the other rows');
+  const href = () => pic.all().find((c) => c.tagName === 'use' && /mark/.test(c.parent ? c.parent.className : 'mark') && /#i-(play|pause)/.test(c.getAttribute('href'))).getAttribute('href');
   assert.strictEqual(href(), '#i-play', 'paused: play');
   env.window.R.queue.playing(true);
   assert.strictEqual(href(), '#i-pause', 'playing: pause');
   env.calls.length = 0;
-  toggle.listeners.click[0]({ stopPropagation() {} });
-  assert.deepStrictEqual(env.calls.map((c) => c[0]), ['toggle'], 'tapping it pauses or plays, nothing else');
+  now.listeners.click.forEach((f) => f({ stopPropagation() {}, stopImmediatePropagation() {}, preventDefault() {} }));
+  assert.deepStrictEqual(env.calls.map((c) => c[0]), ['toggle'], 'tapping the playing row pauses or plays, never restarts');
+  env.calls.length = 0;
+  next.listeners.click.forEach((f) => f({ stopPropagation() {}, stopImmediatePropagation() {}, preventDefault() {} }));
+  assert.deepStrictEqual(env.calls.map((c) => c[0]), ['jump'], 'another row plays from there');
+});
+
+test('inside a folder the line under the title has the path and Up, and no Play all or Add to queue', () => {
+  const html = fs.readFileSync(path.join(JS, '../index.html'), 'utf8');
+  const line = html.slice(html.indexOf('id="lib-line"'), html.indexOf('id="lib-results"'));
+  assert.match(line, /id="lib-crumbs"/);
+  assert.match(line, /id="lib-up"/);
+  assert.doesNotMatch(line, /lib-playall|lib-addall/);
+  const css = fs.readFileSync(path.join(JS, '../css/app.css'), 'utf8');
+  assert.match(css, /\.lib-line \{[^}]*position: sticky/, 'stays at the top while the list scrolls');
+});
+
+test('queue changes made on the phone offer Undo; a replaced queue also gets the Previous queue line', () => {
+  const env = load();
+  const ctx = vm.createContext(env.window);
+  for (const f of ['format.js', 'sortable.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
+  env.window.onUndoable('add', 3);
+  assert.ok(env.byId['q-prev'].hidden, 'adding shows only the snackbar');
+  env.window.onUndoable('replace', 8);
+  assert.ok(!env.byId['q-prev'].hidden);
+  assert.match(env.byId['q-prev-text'].textContent, /8 songs/);
+  const src = fs.readFileSync(path.join(JS, 'queue.js'), 'utf8');
+  assert.match(src, /setTimeout\(hidePrevious, 60000\)/, 'the line goes away by itself after a minute');
 });
 
 test('no how-to hints in the page text', () => {

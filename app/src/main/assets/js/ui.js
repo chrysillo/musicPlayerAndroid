@@ -56,12 +56,19 @@
   }
 
   let snackTimer = 0;
-  function snack(text) {
+  // action: { label, run }, a button at the end (Undo); the message then stays a little longer.
+  function snack(text, action) {
     const s = $('snack');
-    s.textContent = text;
+    s.textContent = '';
+    s.appendChild(el('span', 'grow', text));
+    if (action) {
+      const b = el('button', 'snack-act', action.label);
+      b.addEventListener('click', () => { s.hidden = true; action.run(); });
+      s.appendChild(b);
+    }
     s.hidden = false;
     clearTimeout(snackTimer);
-    snackTimer = setTimeout(() => { s.hidden = true; }, 1500);
+    snackTimer = setTimeout(() => { s.hidden = true; }, action ? 5000 : 1500);
   }
 
   let current = 'library';

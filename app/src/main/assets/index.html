@@ -65,10 +65,9 @@
       <button class="icon dim" id="lib-search" aria-label="Search"><svg><use href="#i-search"/></svg></button>
       <button class="icon dim" data-go="settings" id="lib-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
     </header>
-    <nav class="crumbs" id="lib-crumbs" aria-label="Folder path" hidden></nav>
-    <div class="lib-actions" id="lib-actions" hidden>
-      <button class="btn" id="lib-playall" aria-label="Play all"><svg><use href="#i-play"/></svg></button>
-      <button class="btn soft" id="lib-addall" aria-label="Add to queue"><svg><use href="#i-addq"/></svg></button>
+    <!-- Inside a folder: where it is and Up, on one line that stays at the top while the list scrolls. -->
+    <div class="lib-line" id="lib-line" hidden>
+      <nav class="crumbs" id="lib-crumbs" aria-label="Folder path"></nav>
       <button class="btn soft up" id="lib-up" aria-label="Up one folder"><svg><use href="#i-up"/></svg></button>
     </div>
     <ul class="rows" id="lib-results" hidden></ul>
@@ -108,6 +107,13 @@
       <span class="q-sub muted" id="q-sub"></span>
       <button class="text-btn" id="q-clear">Clear</button>
     </header>
+    <!-- For a minute after a tap replaced the queue: the one before it, to bring back. -->
+    <div class="q-prev" id="q-prev" hidden>
+      <svg><use href="#i-refresh"/></svg>
+      <span class="grow" id="q-prev-text"></span>
+      <button class="text-btn" id="q-prev-restore">Restore</button>
+      <button class="icon" id="q-prev-close" aria-label="Dismiss"><svg><use href="#i-close"/></svg></button>
+    </div>
     <ul class="rows" id="q-list"></ul>
     <p class="empty muted" id="q-empty" hidden>The queue is empty. Tap a track to play it.</p>
   </div>
