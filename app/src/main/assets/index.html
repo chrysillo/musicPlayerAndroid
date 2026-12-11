@@ -28,6 +28,7 @@
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
@@ -155,9 +156,9 @@
     <div class="tg-art-wrap">
       <span class="tg-art" id="tg-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="tg-art-img"></span>
       <div class="tg-art-actions">
-        <button class="btn" id="tg-pick">Choose picture</button>
-        <button class="btn ghost" id="tg-online">Find online</button>
-        <button class="text-btn" id="tg-remove">Remove picture</button>
+        <button class="btn" id="tg-pick" aria-label="Choose picture"><svg><use href="#i-image"/></svg></button>
+        <button class="btn ghost" id="tg-online" aria-label="Find online"><svg><use href="#i-search"/></svg></button>
+        <button class="btn soft danger" id="tg-remove" aria-label="Remove picture" hidden><svg><use href="#i-trash"/></svg></button>
       </div>
     </div>
     <p class="muted pad" id="tg-note"></p>

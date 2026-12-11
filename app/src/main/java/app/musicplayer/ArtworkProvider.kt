@@ -15,7 +15,7 @@ import java.io.IOException
 
 /**
  * Serves artwork to Android Auto and other controllers. A track's picture is the one embedded in it
- * (or its album's); a folder's is that of its first track. Extracted once into the cache. Not
+ * (or its album's); a folder's is the first one found among its subfolders' tracks. Extracted once into the cache. Not
  * exported: controllers get read access by a grant from [PlaybackService].
  */
 class ArtworkProvider : ContentProvider() {
@@ -34,8 +34,27 @@ class ArtworkProvider : ContentProvider() {
         val ctx = context ?: throw FileNotFoundException()
         val id = uri.lastPathSegment ?: throw FileNotFoundException()
         // Only tracks in the music library, and folders holding them.
-        val track = Library(ctx).artworkTrack(id) ?: throw FileNotFoundException()
         val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
+        val folder = MediaIds.isFolder(id)
+        if (folder) Library.folderArt(id)?.let { known ->
+            if (known == Uri.EMPTY) throw FileNotFoundException()
+            try { return open(dir, known) } catch (e: FileNotFoundException) { Library.forgetFolderArt(id) }
+        }
+        val tracks = Library(ctx).artworkTracks(id)
+        if (tracks.isEmpty()) throw FileNotFoundException()
+        // A folder takes the first picture found among its tracks.
+        for (track in tracks) {
+            try {
+                val pfd = open(dir, track)
+                if (folder) Library.rememberFolderArt(id, track)
+                return pfd
+            } catch (e: FileNotFoundException) { /* try the next */ }
+        }
+        if (folder) Library.rememberFolderArt(id, null)
+        throw FileNotFoundException()
+    }
+
+    private fun open(dir: File, track: Uri): ParcelFileDescriptor {
         val name = Covers.cacheName(track.toString())
         val file = File(dir, "$name.jpg")
         val none = File(dir, "$name.none")

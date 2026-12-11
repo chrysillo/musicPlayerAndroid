@@ -19,7 +19,9 @@ class OnlineArt(private val ctx: Context) {
     companion object {
         private const val AGENT = "MusicPlayer/0.1 (Android)"
         private const val MAX_BYTES = 15 * 1024 * 1024
-        private const val RESULTS = 12
+        private const val RESULTS = 16
+        // Fewer albums than this, and a looser search is tried too.
+        private const val ENOUGH = 6
 
         fun thumb(groupId: String) = "https://coverartarchive.org/release-group/$groupId/front-250"
         private fun large(groupId: String, size: Int) = "https://coverartarchive.org/release-group/$groupId/front-$size"
@@ -33,16 +35,27 @@ class OnlineArt(private val ctx: Context) {
             (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
     }
 
-    /** Albums that may have a cover: [{ id, title, artist, year, thumb }]. */
+    /**
+     * Albums that may have a cover: [{ id, title, artist, year, thumb }]. Searches strictly first,
+     * then more loosely while too few albums are found.
+     */
     fun search(artist: String, album: String, title: String): JSONArray {
-        val (entity, query) = CoverQuery.of(artist, album, title) ?: return JSONArray()
-        val url = "https://musicbrainz.org/ws/2/$entity/?fmt=json&limit=25&query=" + URLEncoder.encode(query, "UTF-8")
-        val json = JSONObject(String(getPolitely(url), Charsets.UTF_8))
         val out = JSONArray()
         val seen = HashSet<String>()
+        CoverQuery.attempts(artist, album, title).forEachIndexed { i, (entity, query) ->
+            if (out.length() >= ENOUGH) return out
+            // MusicBrainz allows about one request a second.
+            if (i > 0) Thread.sleep(1100)
+            val url = "https://musicbrainz.org/ws/2/$entity/?fmt=json&limit=25&query=" + URLEncoder.encode(query, "UTF-8")
+            collect(entity, JSONObject(String(getPolitely(url), Charsets.UTF_8)), out, seen)
+        }
+        return out
+    }
+
+    private fun collect(entity: String, json: JSONObject, out: JSONArray, seen: HashSet<String>) {
         fun add(group: JSONObject?, fallbackArtist: String) {
             val id = group?.optString("id").orEmpty()
-            if (id.isEmpty() || !seen.add(id) || out.length() >= RESULTS) return
+            if (id.isEmpty() || out.length() >= RESULTS || !seen.add(id)) return
             out.put(
                 JSONObject().put("id", id).put("title", group?.optString("title").orEmpty())
                     .put("artist", fallbackArtist)
@@ -69,7 +82,6 @@ class OnlineArt(private val ctx: Context) {
                 }
             }
         }
-        return out
     }
 
     /** The album's front cover, as large as the archive has up to 1200 px. */

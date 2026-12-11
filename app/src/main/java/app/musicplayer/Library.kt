@@ -34,7 +34,13 @@ class Library(context: Context) {
         @Volatile private var index: LibraryIndex? = null
         // Tracks that failed to play this run (unsupported codec, damaged file). A refresh clears them.
         private val unplayable = ConcurrentHashMap.newKeySet<String>()
-        fun clearCache() { index = null; unplayable.clear() }
+        fun clearCache() { index = null; unplayable.clear(); folderArt.clear() }
+
+        // The track each folder's picture came from (Uri.EMPTY: none), so it's worked out once.
+        private val folderArt = java.util.concurrent.ConcurrentHashMap<String, Uri>()
+        fun folderArt(id: String): Uri? = folderArt[id]
+        fun rememberFolderArt(id: String, track: Uri?) { folderArt[id] = track ?: Uri.EMPTY }
+        fun forgetFolderArt(id: String) { folderArt.remove(id) }
         fun markUnplayable(id: String) { if (MediaIds.isTrack(id)) unplayable.add(id) }
         fun isUnplayable(id: String) = id in unplayable
         const val CANT_PLAY = "Can't play this file"
@@ -227,17 +233,23 @@ class Library(context: Context) {
     /** Tracks in a folder and everything below it. */
     fun countBelow(dir: String): Int = index().countBelow(dir)
 
-    /** A track to take artwork from: the track itself, or the first track in or below a folder. */
-    fun artworkTrack(id: String): Uri? {
+    /**
+     * Tracks to take artwork from, in order: the track itself, or for a folder the first track of
+     * each folder in or below it (up to [max]), so one subfolder without a picture doesn't leave
+     * the whole folder without one.
+     */
+    fun artworkTracks(id: String, max: Int = 24): List<Uri> {
         val idx = index()
-        if (MediaIds.isTrack(id)) return trackId(id)?.takeIf { idx.track(it) != null }?.let(::contentUri)
-        val dir = MediaIds.uriOf(id)?.takeIf { MediaIds.isFolder(id) && idx.hasMusic(it) } ?: return null
-        var d = dir
-        repeat(8) {
-            idx.tracks(d).firstOrNull()?.let { return contentUri(it.id) }
-            d = idx.subfolders(d).firstOrNull() ?: return null
+        if (MediaIds.isTrack(id)) return listOfNotNull(trackId(id)?.takeIf { idx.track(it) != null }?.let(::contentUri))
+        val dir = MediaIds.uriOf(id)?.takeIf { MediaIds.isFolder(id) && idx.hasMusic(it) } ?: return emptyList()
+        val out = ArrayList<Uri>()
+        fun walk(d: String, depth: Int) {
+            if (out.size >= max || depth > 8) return
+            idx.tracks(d).firstOrNull()?.let { out += contentUri(it.id) }
+            for (sub in idx.subfolders(d)) { if (out.size >= max) return; walk(sub, depth + 1) }
         }
-        return null
+        walk(dir, 0)
+        return out
     }
 
     // ---- The folder chooser in Settings ----

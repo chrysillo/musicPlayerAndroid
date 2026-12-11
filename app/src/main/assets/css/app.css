@@ -174,7 +174,7 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .mini { cursor: pointer; background: var(--surf); border-top: 1px solid var(--line); }
 .mini-progress { height: 3px; background: var(--line); }
 .mini-progress div { height: 100%; width: 0; background: var(--prog); }
-.mini-row { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; }
+.mini-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px; }
 .mini-art { position: relative; flex: none; width: 44px; height: 44px; border-radius: var(--art); overflow: hidden; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--acc), var(--surf2)); color: rgba(255,255,255,.85); }
 .mini-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; }
 .mini-art.has img { opacity: 1; }
@@ -184,6 +184,8 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .mini-title { font-weight: 600; font-size: 15px; }
 .mini-sub { font-size: 13px; }
 .mini .icon { width: 44px; height: 44px; }
+.mini #mini-play { width: 60px; height: 60px; }
+.mini #mini-play svg { width: 44px; height: 44px; }
 
 /* Tabs: the open one gets a pill behind its icon. */
 .tabs { display: flex; background: var(--surf); border-top: 1px solid var(--line); padding: 8px 0 12px; }
@@ -242,7 +244,9 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .tg-art .fallback { width: 40px; height: 40px; stroke-width: 1.5; }
 .tg-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 .tg-art.has img { opacity: 1; }
-.tg-art-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.tg-art-actions { display: flex; align-items: center; gap: 8px; }
+.tg-art-actions .btn { width: 48px; padding: 0; }
+.tg-art-actions .btn.danger { color: var(--warn); }
 .tg-form { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 24px; }
 .tg-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .tg-field input { font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surf); color: var(--txt); outline: none; }

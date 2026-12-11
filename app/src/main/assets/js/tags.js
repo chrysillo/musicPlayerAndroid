@@ -19,10 +19,12 @@
 
   function setArt(src) {
     const img = $('tg-art-img');
-    $('tg-art').classList.remove('has');
+    // "Remove picture" only shows while there is a picture to remove.
+    const has = (on) => { $('tg-art').classList.toggle('has', on); $('tg-remove').hidden = !on; };
+    has(false);
     if (!src) { img.removeAttribute('src'); return; }
-    img.onload = () => $('tg-art').classList.add('has');
-    img.onerror = () => $('tg-art').classList.remove('has');
+    img.onload = () => has(true);
+    img.onerror = () => has(false);
     img.src = src;
   }
 
@@ -52,7 +54,6 @@
     if (saving) return;
     $('tg-save').disabled = loadingArt;
     $('tg-save').textContent = loadingArt ? 'Loading cover…' : 'Save';
-    $('tg-online').textContent = loadingArt && $('tg-online').dataset.loading ? 'Downloading…' : 'Find online';
   }
 
   const busy = () => saving || (typeof Android.tagsBusy === 'function' && Android.tagsBusy());
@@ -81,7 +82,7 @@
       input.value = (info.fields && info.fields[k]) || '';
       input.defaultValue = input.value;
       if (k === 'year') input.inputMode = 'numeric';
-      if (folder) input.placeholder = 'Leave as is';
+      if (folder) input.placeholder = '—';
       label.appendChild(input);
       form.appendChild(label);
     });
@@ -89,7 +90,6 @@
     submit.type = 'submit';
     form.appendChild(submit);
     setArt(artUrl(it.id));
-    $('tg-remove').hidden = false;
     loadingArt = false;
     setSaving(false);
     setLoading(false);
