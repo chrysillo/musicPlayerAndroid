@@ -68,7 +68,6 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .row .icon { color: var(--muted); }
 .row .icon svg { width: 20px; height: 20px; }
 .row .count { color: var(--muted); font-size: 14px; padding-right: 12px; }
-.row .chev { color: var(--muted); margin-right: 8px; width: 20px; height: 20px; }
 
 /* Artwork: the icon shows until a picture loads over it. */
 .art { position: relative; flex: none; width: 48px; height: 48px; border-radius: var(--art); overflow: hidden; background: var(--surf2); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
@@ -86,10 +85,13 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 /* Library: where you are, and the open folder's actions */
 .crumbs { display: flex; align-items: center; gap: 6px; padding: 0 16px 14px 20px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .crumbs span { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 40%; }
+.crumbs .crumb { all: unset; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 40%; cursor: pointer; padding: 6px 0; }
+.crumbs .crumb:active { color: var(--txt); }
 .crumbs svg { width: 14px; height: 14px; }
 .crumbs .here { color: var(--txt); font-weight: 600; flex: 0 1 auto; }
 .lib-actions { display: flex; gap: 10px; padding: 0 16px 10px; }
-.lib-actions .btn { flex: 1; padding: 0 12px; }
+.lib-actions .btn { flex: 1; padding: 0 10px; white-space: nowrap; }
+.lib-actions .btn.up { flex: none; width: 48px; padding: 0; margin-left: auto; }
 
 /* Cards (Settings) */
 .card { display: block; margin: 0 16px; border-radius: calc(var(--rad) + 4px); background: var(--surf); overflow: hidden; }
@@ -275,3 +277,6 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .eq-pre { display: flex; align-items: center; gap: 14px; padding: 0 20px; font-size: 14px; }
 .eq-pre input { flex: 1; accent-color: var(--prog); }
 .eq-pre .eq-val { min-width: 56px; text-align: right; font-size: 14px; }
+
+/* While tags are being saved, the editor is visibly locked. */
+#s-tags.saving .tg-art-wrap, #s-tags.saving .tg-form { opacity: .5; pointer-events: none; }

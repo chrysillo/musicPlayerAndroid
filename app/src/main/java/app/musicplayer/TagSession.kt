@@ -7,11 +7,14 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.util.Base64
 import android.util.Log
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 
 /**
  * The tag editor's work behind the page: the picture chosen for the edit being made, and writing an
@@ -32,6 +35,21 @@ class TagSession(context: Context, private val library: Library, private val js:
 
     fun execute(task: () -> Unit) = worker.execute(task)
 
+    /** Whether a save is under way, from asking Android's permission until the files are re-read. */
+    val busy: Boolean get() = lock.busy(SystemClock.elapsedRealtime())
+
+    /** Claims the one save allowed at a time; false if another is still going. */
+    fun begin(): Boolean = lock.begin(SystemClock.elapsedRealtime())
+
+    /** Holds the lock for an edit restored after the process was restarted mid-prompt. */
+    fun resume() = lock.resume(SystemClock.elapsedRealtime())
+
+    /** Ends the save under way and tells the page. */
+    fun finish(ok: Boolean) {
+        lock.finish()
+        js("window.onTagsSaved && onTagsSaved($ok)")
+    }
+
     fun clearPicked() {
         picked = null
         pickedFile.delete()
@@ -43,6 +61,31 @@ class TagSession(context: Context, private val library: Library, private val js:
     }
 
     fun read(path: String) = tags.read(path)
+
+    /**
+     * What the editor shows for [id]: a song's tags, or for a folder how many songs it holds and the
+     * artist and album when they're all the same.
+     */
+    fun describe(id: String, files: List<LibraryIndex.Track>): JSONObject {
+        val o = JSONObject().put("folder", MediaIds.isFolder(id)).put("count", files.size)
+        val fields = JSONObject()
+        if (MediaIds.isTrack(id)) {
+            val t = files.firstOrNull() ?: return o
+            try {
+                val (values, hasArt) = tags.read(t.path)
+                values.forEach { (k, v) -> fields.put(k, v) }
+                o.put("hasArt", hasArt)
+            } catch (e: Exception) {
+                fields.put("title", t.title).put("artist", t.artist).put("album", t.album)
+                o.put("readError", true)
+            }
+            o.put("file", t.fileName)
+        } else {
+            files.map { it.artist }.distinct().singleOrNull()?.let { fields.put("artist", it) }
+            files.map { it.album }.distinct().singleOrNull()?.let { fields.put("album", it) }
+        }
+        return o.put("fields", fields)
+    }
 
     fun loadPicture(uri: Uri) = execute { loadPicture { app.contentResolver.openInputStream(uri) } }
 
@@ -65,44 +108,66 @@ class TagSession(context: Context, private val library: Library, private val js:
             picked = bytes
             pickedFile.writeBytes(bytes)
             val preview = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
-            js("window.onArtPicked && onArtPicked(${org.json.JSONObject.quote(preview)})")
+            js("window.onArtPicked && onArtPicked(${JSONObject.quote(preview)})")
         } catch (e: Exception) {
             toast("Couldn't open that picture")
+            js("window.onArtPicked && onArtPicked(null)")
         }
     }
 
     /** Writes [edit] into [files], then has Android re-read them and tells the page. */
-    fun apply(files: List<LibraryIndex.Track>, edit: TagEditor.Edit) = execute {
-        var failed = 0
+    fun apply(files: List<LibraryIndex.Track>, edit: TagEditor.Edit) {
+        try {
+            execute {
+                try { write(files, edit) } catch (e: Throwable) {
+                    Log.w("MusicPlayer", "Saving tags failed", e)
+                    toast("Couldn't save the tags")
+                    finish(false)
+                }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            finish(false)
+        }
+    }
+
+    private fun write(files: List<LibraryIndex.Track>, edit: TagEditor.Edit) {
+        val tracker = SaveTracker(files.size)
         for ((n, t) in files.withIndex()) {
+            lock.touch(SystemClock.elapsedRealtime())
             if (files.size > 1) js("window.onTagsProgress && onTagsProgress(${n + 1}, ${files.size})")
             try {
                 tags.write(library.contentUri(t.id), t.path, edit)
             } catch (e: Exception) {
                 Log.w("MusicPlayer", "Couldn't save tags to ${t.fileName}", e)
-                failed++
+                tracker.failed()
             }
         }
         // The library is read again once Android has re-read the changed files.
         val paths = files.map { it.path }.toTypedArray()
-        val left = AtomicInteger(paths.size)
         val done = Runnable {
+            val result = tracker.end() ?: return@Runnable
             Library.clearCache()
             files.forEach { t ->
                 val name = Covers.cacheName(library.contentUri(t.id).toString())
                 File(app.cacheDir, "art/$name.jpg").delete()
                 File(app.cacheDir, "art/$name.none").delete()
             }
-            val ok = files.size - failed
-            toast(
-                if (failed == 0) (if (ok == 1) "Saved" else "Saved $ok songs")
-                else "Saved $ok, couldn't save $failed"
-            )
-            js("window.onTagsSaved && onTagsSaved(true)")
+            toast(result.message)
+            // Nothing written: the editor stays open with what was typed.
+            finish(result.ok)
             js("window.onFolders && onFolders()")
         }
-        MediaScannerConnection.scanFile(app, paths, null) { _, _ -> if (left.decrementAndGet() == 0) done.run() }
+        MediaScannerConnection.scanFile(app, paths, null) { _, _ -> if (tracker.scanned()) done.run() }
+        // Should Android never report back on a file, the save still ends rather than staying locked.
+        Handler(Looper.getMainLooper()).postDelayed(done, SCAN_TIMEOUT_MS)
     }
 
     fun shutdown() = worker.shutdown()
+
+    companion object {
+        // Shared by every activity instance, so a save going on when the activity is recreated still counts.
+        // A save silent this long (its prompt's answer never came) stops blocking the next one.
+        private val lock = SaveLock(staleMs = 120_000L)
+        private const val SCAN_TIMEOUT_MS = 30_000L
+    }
 }

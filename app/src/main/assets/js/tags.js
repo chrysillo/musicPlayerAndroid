@@ -12,6 +12,7 @@
   let info = null;   // what tagsOf() answered
   let art = 'keep';  // 'keep' | 'new' | 'remove'
   let saving = false;
+  let loadingArt = false; // a picture from the phone or online is still being loaded
   let from = 'library';
 
   const artUrl = (id) => 'https://art.invalid/' + encodeURIComponent(id);
@@ -25,13 +26,44 @@
     img.src = src;
   }
 
+  // While saving: nothing in the editor can be changed or saved again until native answers.
+  function setSaving(on) {
+    saving = on;
+    const save = $('tg-save');
+    save.disabled = on;
+    save.textContent = on ? 'Saving…' : 'Save';
+    ['tg-pick', 'tg-online', 'tg-remove'].forEach((id) => { $(id).disabled = on; });
+    document.querySelectorAll('#tg-form input, #tg-form button').forEach((e) => {
+      if (e.tagName === 'INPUT') e.readOnly = on; else e.disabled = on;
+    });
+    $('s-tags').classList.toggle('saving', on);
+    showLoading();
+  }
+
+  // Save waits for a picture still loading, so the cover the user chose is the one written.
+  function setLoading(on) {
+    loadingArt = on;
+    $('tg-online').disabled = on || saving;
+    $('tg-pick').disabled = on || saving;
+    showLoading();
+  }
+
+  function showLoading() {
+    if (saving) return;
+    $('tg-save').disabled = loadingArt;
+    $('tg-save').textContent = loadingArt ? 'Loading cover…' : 'Save';
+    $('tg-online').textContent = loadingArt && $('tg-online').dataset.loading ? 'Downloading…' : 'Find online';
+  }
+
+  const busy = () => saving || (typeof Android.tagsBusy === 'function' && Android.tagsBusy());
+
   // it: { id, name } of a song or folder.
   function edit(it) {
     if (!it || !it.id) return;
+    if (busy()) { R.ui.snack('Still saving the last edit…'); return; }
     from = R.ui.screen();
     target = it;
     art = 'keep';
-    saving = false;
     try { info = JSON.parse(Android.tagsOf(it.id)); } catch (e) { info = null; }
     if (!info || !info.count) { R.ui.snack('Nothing to edit here'); return; }
     const folder = info.folder;
@@ -58,19 +90,22 @@
     form.appendChild(submit);
     setArt(artUrl(it.id));
     $('tg-remove').hidden = false;
+    loadingArt = false;
+    setSaving(false);
+    setLoading(false);
     R.ui.show('tags');
   }
 
   function save() {
-    if (!target || saving) return;
+    if (!target || busy()) return;
+    if (loadingArt) { R.ui.snack('Wait for the cover to finish loading'); return; }
     const fields = {};
     document.querySelectorAll('#tg-form input').forEach((i) => {
       // A song keeps every field as typed (empty clears it); a folder changes only what was filled in.
       if (info.folder ? i.value.trim() !== '' : i.value !== i.defaultValue) fields[i.name] = i.value;
     });
     if (!Object.keys(fields).length && art === 'keep') { close(); return; }
-    saving = true;
-    $('tg-save').disabled = true;
+    setSaving(true);
     document.activeElement && document.activeElement.blur();
     Android.saveTags(target.id, JSON.stringify({ fields, art }));
   }
@@ -81,8 +116,9 @@
 
   // From native: the chosen picture, as a data URL for the preview; null if it couldn't be had.
   window.onArtPicked = function (preview) {
-    $('tg-online').disabled = false;
-    $('tg-online').textContent = 'Find online';
+    if (saving) return;
+    delete $('tg-online').dataset.loading;
+    setLoading(false);
     if (!preview) return;
     art = 'new';
     setArt(preview);
@@ -94,6 +130,7 @@
   let chosen = null;
 
   function findOnline() {
+    if (saving) return;
     if (!Android.onWifi()) { R.ui.snack('Connect to Wi-Fi to look up covers'); return; }
     const artist = field('artist') || field('albumArtist');
     // A folder without a shared album is usually named after it.
@@ -145,11 +182,11 @@
   }
 
   function useChosen() {
-    if (!chosen) return;
+    if (!chosen || saving || loadingArt) return;
     $('covers').hidden = true;
     $('cv-preview').hidden = true;
-    $('tg-online').disabled = true;
-    $('tg-online').textContent = 'Downloading…';
+    $('tg-online').dataset.loading = '1';
+    setLoading(true);
     Android.useOnlineArtwork(chosen.id);
   }
 
@@ -160,24 +197,25 @@
 
   // From native: saved (true), or cancelled or refused (false).
   window.onTagsSaved = function (ok) {
-    saving = false;
-    $('tg-save').disabled = false;
+    if (!saving) return;
+    setSaving(false);
     if (ok) close();
   };
 
   function init() {
     $('tg-save').addEventListener('click', save);
-    $('tg-pick').addEventListener('click', () => Android.pickArtwork());
+    $('tg-pick').addEventListener('click', () => { if (saving || loadingArt) return; setLoading(true); Android.pickArtwork(); });
     $('tg-online').addEventListener('click', findOnline);
     $('cv-close').addEventListener('click', () => { $('covers').hidden = true; });
     $('cv-back').addEventListener('click', () => { $('cv-preview').hidden = true; });
     $('cv-use').addEventListener('click', useChosen);
-    $('tg-remove').addEventListener('click', () => { art = 'remove'; setArt(null); });
+    $('tg-remove').addEventListener('click', () => { if (saving) return; art = 'remove'; setArt(null); });
     $('tg-form').addEventListener('submit', (e) => { e.preventDefault(); save(); });
   }
 
     // Moving a song's file to the trash, after asking.
   function remove(it) {
+    if (busy()) { R.ui.snack('Wait for the tags to finish saving'); return; }
     R.ui.confirm('Delete "' + it.name + '"?',
       'The file goes to the trash: you can restore it from the Files app for 30 days.',
       'Delete', () => Android.deleteFile(it.id));

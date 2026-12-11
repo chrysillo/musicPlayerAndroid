@@ -274,6 +274,8 @@ class MainActivity : Activity() {
             art = tags.picked ?: return
         }
         pendingEdit = id to TagEditor.Edit(map, art, state.getBoolean(STATE_REMOVE_ART))
+        // After process death the lock starts free; the restored edit holds it until it ends.
+        tags.resume()
     }
 
     @Deprecated("Activity results; this app has no AndroidX activity library")
@@ -285,17 +287,21 @@ class MainActivity : Activity() {
                 pendingDelete = null
                 if (resultCode == RESULT_OK && id != null) deleted(id)
             }
-            REQ_IMAGE -> data?.data?.takeIf { resultCode == RESULT_OK }?.let { tags.loadPicture(it) }
+            REQ_IMAGE -> {
+                val uri = data?.data?.takeIf { resultCode == RESULT_OK }
+                // The page waits for an answer either way, so cancelling the picker unlocks Save.
+                if (uri != null) tags.loadPicture(uri) else js("window.onArtPicked && onArtPicked(null)")
+            }
             REQ_WRITE -> {
                 val edit = pendingEdit
                 pendingEdit = null
                 if (resultCode != RESULT_OK || edit == null) {
-                    js("window.onTagsSaved && onTagsSaved(false)")
+                    tags.finish(false)
                     return
                 }
                 tags.execute {
                     val files = library.files(edit.first, MAX_EDIT)
-                    if (files.isEmpty()) js("window.onTagsSaved && onTagsSaved(false)") else tags.apply(files, edit.second)
+                    if (files.isEmpty()) tags.finish(false) else tags.apply(files, edit.second)
                 }
             }
         }
@@ -484,31 +490,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun search(query: String) {
             val q = query.take(200)
             // Bridge calls arrive on a background thread, so the search doesn't hold up the UI.
-            val chosen = library.folders()
-            val list = JSONArray()
-            library.searchFolders(q).forEach { dir ->
-                val top = SearchPaths.top(dir, chosen) ?: return@forEach
-                if (dir == top) return@forEach
-                val chain = JSONArray()
-                SearchPaths.chain(top, dir).forEach { d ->
-                    chain.put(JSONObject().put("id", MediaIds.folder(d)).put("name", library.nameOf(d)))
-                }
-                list.put(
-                    JSONObject().put("id", MediaIds.folder(dir)).put("name", library.nameOf(dir))
-                        .put("where", SearchPaths.where(top, dir.substringBeforeLast('/')))
-                        .put("count", library.countBelow(dir)).put("chain", chain)
-                )
-            }
-            val songs = JSONArray()
-            library.searchSongs(q, SONG_RESULTS).forEach { t ->
-                val top = SearchPaths.top(t.dir, chosen) ?: return@forEach
-                songs.put(
-                    JSONObject().put("id", library.songId(t)).put("name", t.title.ifBlank { t.fileName })
-                        .put("sub", t.artist).put("folder", MediaIds.folder(t.dir))
-                        .put("where", SearchPaths.where(top, t.dir))
-                        .put("bad", Library.isUnplayable(library.songId(t)))
-                )
-            }
+            val (list, songs) = SearchResults(library).find(q, SONG_RESULTS)
             main.post { js("window.onSearch && onSearch(${JSONObject.quote(q)}, $list, $songs)") }
         }
 
@@ -570,28 +552,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun tagsOf(id: String): String {
             if (!MediaIds.isValid(id)) return "{}"
             tags.clearPicked()
-            val o = JSONObject().put("folder", MediaIds.isFolder(id))
-            val files = library.files(id, MAX_EDIT)
-            o.put("count", files.size)
-            if (MediaIds.isTrack(id)) {
-                val t = files.firstOrNull() ?: return o.toString()
-                val fields = JSONObject()
-                try {
-                    val (values, hasArt) = tags.read(t.path)
-                    values.forEach { (k, v) -> fields.put(k, v) }
-                    o.put("hasArt", hasArt)
-                } catch (e: Exception) {
-                    fields.put("title", t.title).put("artist", t.artist).put("album", t.album)
-                    o.put("readError", true)
-                }
-                o.put("fields", fields).put("file", t.fileName)
-            } else {
-                val fields = JSONObject()
-                files.map { it.artist }.distinct().singleOrNull()?.let { fields.put("artist", it) }
-                files.map { it.album }.distinct().singleOrNull()?.let { fields.put("album", it) }
-                o.put("fields", fields)
-            }
-            return o.toString()
+            return tags.describe(id, library.files(id, MAX_EDIT)).toString()
         }
 
         /** Whether covers can be looked up online now: only on Wi-Fi. */
@@ -631,6 +592,7 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun deleteFile(id: String) {
             if (!MediaIds.isTrack(id) || !MediaIds.isValid(id)) return
+            if (tags.busy) { toast("Wait for the tags to finish saving"); return }
             val t = library.files(id, 1).firstOrNull() ?: return
             main.post {
                 if (Build.VERSION.SDK_INT < 30) { toast("Deleting needs Android 11 or newer"); return@post }
@@ -655,29 +617,38 @@ class MainActivity : Activity() {
                 startActivityForResult(intent, REQ_IMAGE)
             } catch (e: ActivityNotFoundException) {
                 toast("No app to pick a picture with")
+                js("window.onArtPicked && onArtPicked(null)")
             }
         }
 
+        /** Whether a tag save is under way; the editor and Delete wait for it. */
+        @JavascriptInterface fun tagsBusy(): Boolean = tags.busy
+
         /**
          * Saves [json] ({ fields: {name: value}, art: "keep" | "new" | "remove" }) to a song or every
-         * song in a folder, after Android asks the user's permission to modify them.
+         * song in a folder, after Android asks the user's permission to modify them. Refused while
+         * another save is under way.
          */
         @JavascriptInterface fun saveTags(id: String, json: String) {
-            if (!MediaIds.isValid(id)) return
-            val req = try { JSONObject(json) } catch (e: Exception) { return }
+            if (!tags.begin()) {
+                toast("Still saving the last edit")
+                return
+            }
+            if (!MediaIds.isValid(id)) { tags.finish(false); return }
+            val req = try { JSONObject(json) } catch (e: Exception) { tags.finish(false); return }
             val fieldsJson = req.optJSONObject("fields") ?: JSONObject()
             val fields = TagEditor.FIELDS.keys.filter { fieldsJson.has(it) }.associateWith { fieldsJson.optString(it).take(500) }
             val artMode = req.optString("art", "keep")
             val edit = TagEditor.Edit(fields, if (artMode == "new") tags.picked else null, artMode == "remove")
             val files = library.files(id, MAX_EDIT)
             if (files.isEmpty() || (fields.isEmpty() && edit.art == null && !edit.removeArt)) {
-                js("window.onTagsSaved && onTagsSaved(false)")
+                tags.finish(false)
                 return
             }
             main.post {
                 if (Build.VERSION.SDK_INT < 30) {
                     toast("Editing tags needs Android 11 or newer")
-                    js("window.onTagsSaved && onTagsSaved(false)")
+                    tags.finish(false)
                     return@post
                 }
                 pendingEdit = id to edit
@@ -688,7 +659,7 @@ class MainActivity : Activity() {
                 } catch (e: Exception) {
                     pendingEdit = null
                     toast("Couldn't ask to modify the files")
-                    js("window.onTagsSaved && onTagsSaved(false)")
+                    tags.finish(false)
                 }
             }
         }

@@ -24,6 +24,13 @@
     return true;
   }
 
+  // Jumps straight back to an open folder further up, as from its crumb.
+  function upTo(i) {
+    if (i < 0 || i >= path.length - 1) return;
+    path.length = i + 1;
+    load();
+  }
+
   function load() {
     const h = here();
     const top = path.length <= 1;
@@ -33,6 +40,9 @@
     }
     $('lib-title').textContent = h.name;
     $('lib-back').hidden = top;
+    // Up, beside Play all and Add to queue, is within thumb reach; its label names the folder above.
+    $('lib-up').hidden = top;
+    if (!top) $('lib-up').setAttribute('aria-label', 'Up to ' + path[path.length - 2].name);
     $('lib-search').hidden = folders.length === 0;
     crumbs();
     // The open folder can be played or queued whole; at the top only when it's the one music folder.
@@ -53,7 +63,11 @@
     nav.appendChild(icon('folder'));
     path.forEach((p, i) => {
       if (i > 0) nav.appendChild(el('span', 'sep', '›'));
-      nav.appendChild(el('span', i === path.length - 1 ? 'here' : null, p.name));
+      if (i === path.length - 1) { nav.appendChild(el('span', 'here', p.name)); return; }
+      const b = el('button', 'crumb', p.name);
+      b.type = 'button';
+      b.addEventListener('click', () => upTo(i));
+      nav.appendChild(b);
     });
   }
 
@@ -74,7 +88,11 @@
     dirs.forEach((it) => list.appendChild(folderRow(it)));
     if (both) list.appendChild(el('li', 'section', 'Tracks · ' + tracks.length));
     tracks.forEach((it) => list.appendChild(trackRow(it)));
-    $('lib-actions').hidden = !playable || items.length === 0;
+    // Play all and Add to queue need something to play; Up is there in any folder below the top.
+    const canPlay = !!playable && items.length > 0;
+    $('lib-playall').hidden = !canPlay;
+    $('lib-addall').hidden = !canPlay;
+    $('lib-actions').hidden = !canPlay && path.length <= 1;
     body().scrollTop = here().scroll || 0;
     $('lib-empty').hidden = items.length > 0;
     $('lib-allow').hidden = !blocked;
@@ -165,7 +183,7 @@
     return iconButton('more', 'More for ' + name, run);
   }
 
-  // A folder: its artwork with a folder badge, and an arrow, since tapping goes in. Hold it for more.
+  // A folder: its artwork with a folder badge and an add-to-queue button; tapping goes in. Hold it for more.
   function folderRow(it) {
     const li = el('li', 'row folder');
     const wrap = el('span', 'badge-wrap');
@@ -183,9 +201,8 @@
       { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(it.id) },
       { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) }
     ]);
-    const chev = icon('chev');
-    chev.classList.add('chev');
-    li.appendChild(chev);
+    // Adds the whole folder to the queue in one tap, as Android Auto offers beside each folder.
+    li.appendChild(iconButton('addq', 'Add ' + it.name + ' to queue', () => Android.enqueue(it.id)));
     onHold(li, menu);
     li.addEventListener('click', () => open(it.id, it.name));
     return li;
@@ -222,6 +239,7 @@
       timer = setTimeout(() => Android.search(q), 150);
     });
     $('lib-back').addEventListener('click', up);
+    $('lib-up').addEventListener('click', up);
     $('lib-allow').addEventListener('click', () => Android.requestAccess());
     $('lib-choose').addEventListener('click', () => R.settings.openChooser('library'));
     $('lib-playall').addEventListener('click', () => { if (playable) Android.play(playable); });
