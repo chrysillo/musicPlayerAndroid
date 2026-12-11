@@ -1,4 +1,5 @@
-// Now playing: the full screen (cover as background, controls), the mini player and the tabs.
+// Now playing: the full screen (cover full width, a faint glow of it behind, controls, up next), the mini
+// player and the tabs.
 (function (R) {
   const { $ } = R.ui;
   let dur = 0;
@@ -28,12 +29,13 @@
     $('mini-art-img').src = artUrl(id);
   }
 
-  // The mini player shows under every screen but Now playing; the tabs show everywhere but the chooser.
+  // The mini player shows under every screen but Now playing; the tabs under all but Now playing (which
+  // closes with its down arrow, a swipe down or Back), the chooser, the tag editor and the equaliser.
   function layout() {
     const screen = R.ui.screen();
-    $('mini').hidden = !has || screen === 'playing' || screen === 'tags';
+    $('mini').hidden = !has || ['playing', 'tags', 'eq'].includes(screen);
     $('tab-playing').hidden = !has;
-    $('tabs').hidden = screen === 'chooser' || screen === 'tags';
+    $('tabs').hidden = ['playing', 'chooser', 'tags', 'eq'].includes(screen);
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === screen));
   }
 
@@ -69,13 +71,48 @@
     const frac = dur > 0 ? s.pos / dur : 0;
     if (!dragging) {
       $('seek').value = Math.round(frac * 1000);
+      paintSeek();
       $('np-pos').textContent = R.format.time(s.pos);
     }
     $('np-dur').textContent = R.format.time(dur);
     $('mini-progress').style.width = (frac * 100).toFixed(2) + '%';
+    if (R.queue) R.queue.progress(s.pos, dur);
   };
 
-  window.onOutput = function () {}; // the output name isn't shown
+  // The played part of the seek bar.
+  function paintSeek() {
+    const seek = $('seek');
+    seek.style.setProperty('--p', (seek.value / 10) + '%');
+  }
+
+  // Where music is playing, named only when it's a Bluetooth device: the phone's own speaker and wired
+  // headphones go without saying.
+  window.onOutput = function (label, bluetooth) {
+    $('np-output').hidden = !bluetooth;
+    $('np-output-name').textContent = bluetooth ? label : '';
+  };
+
+  // The next track in play order, for the card at the bottom of Now playing; null hides it.
+  function upNext(it) {
+    $('np-upnext').hidden = !it;
+    if (!it) return;
+    const title = it.title || 'Track';
+    const artist = it.artist && it.artist.toLowerCase() !== title.toLowerCase() ? it.artist : '';
+    $('np-upnext-name').textContent = artist ? title + ' · ' + artist : title;
+    const box = $('np-upnext-art');
+    if (box.dataset.id === it.id) return;
+    const fresh = R.ui.art(it.id, 'note');
+    fresh.id = 'np-upnext-art';
+    fresh.dataset.id = it.id;
+    box.replaceWith(fresh);
+  }
+
+  // The equaliser button carries a dot while a preset other than Original is on.
+  function eqDot() {
+    const preset = R.eq ? R.eq.preset() : 'Original';
+    $('np-eq-dot').hidden = !preset || preset === 'Original';
+    $('np-eq').setAttribute('aria-label', 'Equaliser: ' + (preset || 'Original'));
+  }
 
   // Where Now playing was opened from, so swiping it down goes back there.
   let from = 'library';
@@ -113,11 +150,17 @@
   function init() {
     let last = 'library';
     document.addEventListener('screen', (e) => {
-      if (e.detail === 'playing' && last !== 'playing') from = last === 'chooser' || last === 'settings' ? 'library' : last;
+      // Coming back from the equaliser keeps where it was opened from.
+      if (e.detail === 'playing' && last !== 'playing' && last !== 'eq') from = last === 'chooser' || last === 'settings' ? 'library' : last;
       last = e.detail;
     });
     swipeDown();
     document.addEventListener('screen', layout);
+    document.addEventListener('eq', eqDot);
+    eqDot();
+    $('np-close').addEventListener('click', () => R.ui.show(from));
+    $('np-eq').addEventListener('click', () => R.eq.open('playing'));
+    $('np-upnext').addEventListener('click', () => R.ui.show('queue'));
     $('mini').addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
       R.ui.show('playing');
@@ -132,6 +175,7 @@
     const seek = $('seek');
     seek.addEventListener('input', () => {
       dragging = true;
+      paintSeek();
       $('np-pos').textContent = R.format.time((seek.value / 1000) * dur);
     });
     seek.addEventListener('change', () => {
@@ -140,5 +184,5 @@
     });
   }
 
-  R.player = { init };
+  R.player = { init, upNext, from: () => from };
 })(window.R = window.R || {});

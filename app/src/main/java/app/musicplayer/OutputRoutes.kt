@@ -11,9 +11,10 @@ import android.os.Looper
 
 /**
  * Watches audio outputs come and go, only to show where music is playing. It never starts, stops
- * or seeks playback; the player's own becoming-noisy handling pauses on a disconnect.
+ * or seeks playback; the player's own becoming-noisy handling pauses on a disconnect. [onChange] gets
+ * the output's name and whether it's Bluetooth.
  */
-class OutputRoutes(context: Context, private val onChange: (String) -> Unit) {
+class OutputRoutes(context: Context, private val onChange: (String, Boolean) -> Unit) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val music = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
@@ -34,11 +35,16 @@ class OutputRoutes(context: Context, private val onChange: (String) -> Unit) {
 
     // A route change can land a moment after the device list changes, so look again shortly after.
     fun refresh() {
-        onChange(current())
-        handler.postDelayed({ onChange(current()) }, 1500)
+        report()
+        handler.postDelayed({ report() }, 1500)
     }
 
-    private fun current(): String {
+    private fun report() {
+        val devices = current()
+        onChange(Outputs.label(devices), Outputs.bluetooth(devices))
+    }
+
+    private fun current(): List<Outputs.Device> {
         val devices = if (Build.VERSION.SDK_INT >= 33) {
             try {
                 audio.getAudioDevicesForAttributes(music)
@@ -48,6 +54,6 @@ class OutputRoutes(context: Context, private val onChange: (String) -> Unit) {
         } else {
             audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
         }
-        return Outputs.label(devices.map { Outputs.Device(it.type, it.productName?.toString() ?: "") })
+        return devices.map { Outputs.Device(it.type, it.productName?.toString() ?: "") }
     }
 }
