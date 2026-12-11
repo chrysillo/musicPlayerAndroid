@@ -70,6 +70,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var library: Library
     private lateinit var routes: OutputRoutes
+    private val playlists by lazy { PlaylistStore(this) }
     private val main = Handler(Looper.getMainLooper())
     private val onMain = Executor { main.post(it) }
     private var browserFuture: ListenableFuture<MediaBrowser>? = null
@@ -534,6 +535,85 @@ class MainActivity : Activity() {
             if (!MediaIds.isFolder(id) && !MediaIds.isTrack(id)) return
             withPlayer { b ->
                 b.addMediaItem(itemFor(id))
+                if (b.playbackState == Player.STATE_IDLE) b.prepare()
+                toast("Added to queue")
+            }
+        }
+
+        // ---- Playlists ----
+
+        /** Every playlist: [{id, name, art}], art being the first song's id for its picture. */
+        @JavascriptInterface fun playlists(): String {
+            val idx = library.index()
+            val list = JSONArray()
+            playlists.list().forEach { p ->
+                val art = p.firstPath?.let { idx.trackAt(it) }?.let { library.songId(it) } ?: ""
+                list.put(JSONObject().put("id", p.id).put("name", p.name).put("art", art))
+            }
+            return list.toString()
+        }
+
+        /**
+         * One playlist: {name, songs: [{i, id, name, sub, dur, gone}]}, i being the song's place in the
+         * file; a song whose file is gone has no id. "{}" if there's no such playlist.
+         */
+        @JavascriptInterface fun playlist(id: String): String {
+            val p = playlists.read(id) ?: return "{}"
+            val songs = JSONArray()
+            library.playlistSongs(p).forEachIndexed { i, song ->
+                val e = p.entries[i]
+                val o = JSONObject().put("i", i)
+                if (song != null) {
+                    o.put("id", song.mediaId).put("name", (song.mediaMetadata.title ?: "").toString())
+                        .put("sub", (song.mediaMetadata.artist ?: "").toString())
+                        .put("bad", Library.isUnplayable(song.mediaId))
+                        .put("dur", song.mediaMetadata.durationMs ?: 0L)
+                } else {
+                    o.put("gone", true).put("name", e.title.ifEmpty { e.path.substringAfterLast('/') })
+                }
+                songs.put(o)
+            }
+            return JSONObject().put("name", p.name).put("songs", songs).toString()
+        }
+
+        /** Makes a playlist, with the song or folder [addId] in it if given; its id, or "" if it failed. */
+        @JavascriptInterface fun newPlaylist(name: String, addId: String): String {
+            val id = playlists.create(name.take(200)) ?: run { toast("Couldn't make the playlist"); return "" }
+            if (addId.isNotEmpty()) addToPlaylist(id, addId) else toast("Playlist made")
+            return id
+        }
+
+        @JavascriptInterface fun addToPlaylist(id: String, itemId: String) {
+            if (!MediaIds.isFolder(itemId) && !MediaIds.isTrack(itemId)) return
+            val entries = library.playlistEntries(listOf(itemId))
+            val name = playlists.read(id)?.name ?: return
+            if (entries.isNotEmpty() && playlists.add(id, entries)) toast("Added to $name")
+            else toast("Couldn't add to $name")
+        }
+
+        @JavascriptInterface fun removeFromPlaylist(id: String, index: Int) { playlists.removeAt(id, index) }
+
+        @JavascriptInterface fun movePlaylistItem(id: String, from: Int, to: Int) { playlists.move(id, from, to) }
+
+        @JavascriptInterface fun renamePlaylist(id: String, name: String) { playlists.rename(id, name.take(200)) }
+
+        @JavascriptInterface fun deletePlaylist(id: String) { playlists.delete(id) }
+
+        /** Plays a playlist from its [index]th song (its place in the file), replacing the queue. */
+        @JavascriptInterface fun playPlaylist(id: String, index: Int) {
+            val p = playlists.read(id) ?: return
+            val songs = library.playlistSongs(p)
+            val tracks = songs.filterNotNull().map { Library.queueItem(it) }
+            if (tracks.isEmpty()) return
+            // Its place among the songs still there.
+            val start = songs.take(index.coerceIn(0, songs.size)).count { it != null }.coerceAtMost(tracks.size - 1)
+            withPlayer { b -> b.setMediaItems(tracks, start, 0); b.prepare(); b.play() }
+        }
+
+        @JavascriptInterface fun enqueuePlaylist(id: String) {
+            if (playlists.read(id) == null) return
+            withPlayer { b ->
+                b.addMediaItem(itemFor(MediaIds.playlist(id)))
                 if (b.playbackState == Player.STATE_IDLE) b.prepare()
                 toast("Added to queue")
             }

@@ -245,6 +245,29 @@ class Library(context: Context) {
         else -> emptyList()
     }
 
+    // ---- Playlists ----
+
+    /** A playlist's entries for songs or folders (every song below), to add to it. */
+    fun playlistEntries(ids: List<String>): List<M3u.Entry> = ids.filter(MediaIds::isValid).flatMap { id ->
+        files(id, PlaylistStore.MAX).map { M3u.Entry(it.path, it.title, it.artist, it.durationMs) }
+    }
+
+    /** Each entry's song, or null where the file is gone from the library. */
+    fun playlistSongs(p: M3u.Playlist): List<MediaItem?> {
+        val idx = index()
+        return p.entries.map { e -> idx.trackAt(e.path)?.let(::trackFrom) }
+    }
+
+    /** A playlist's tile: browsed only, with its first song's artwork. */
+    fun playlistItem(s: PlaylistStore.Summary): MediaItem {
+        val art = s.firstPath?.let { index().trackAt(it) }?.let { ArtworkProvider.uriFor(songId(it)) }
+        return MediaItem.Builder().setMediaId(MediaIds.playlist(s.id)).setMediaMetadata(
+            MediaMetadata.Builder().setTitle(s.name).setIsBrowsable(true).setIsPlayable(false)
+                .setArtworkUri(art ?: ArtworkProvider.uriFor(MediaIds.playlist(s.id))).setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
+                .setExtras(styleExtras(grid = false)).build()
+        ).build()
+    }
+
     /** A song's media ID. */
     fun songId(t: LibraryIndex.Track): String = trackFrom(t).mediaId
 

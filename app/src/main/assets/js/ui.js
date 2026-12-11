@@ -137,5 +137,29 @@
     row.appendChild(ok);
   }
 
-  R.ui = { $, el, icon, iconButton, sheet, closeTop, snack, show, onHold, alert, confirm, art, screen: () => current };
+  // A question with a text box; run(text) is called with what was typed, if it isn't blank.
+  function ask(title, value, action, run) {
+    alert(title, null);
+    const box = document.querySelector('.scrim.center .dialog');
+    const row = box.querySelector('.dialog-actions');
+    const input = el('input', 'dialog-input');
+    input.type = 'text';
+    input.value = value || '';
+    input.maxLength = 80;
+    input.autocomplete = 'off';
+    input.setAttribute('enterkeyhint', 'done');
+    box.insertBefore(input, row);
+    row.textContent = '';
+    const cancel = el('button', 'text-btn', 'Cancel');
+    cancel.addEventListener('click', closeTop);
+    const ok = el('button', 'text-btn', action);
+    const go = () => { const t = input.value.trim(); if (!t) return; closeTop(); run(t); };
+    ok.addEventListener('click', go);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    row.appendChild(cancel);
+    row.appendChild(ok);
+    setTimeout(() => { input.focus(); input.select(); }, 50);
+  }
+
+  R.ui = { $, el, icon, iconButton, sheet, closeTop, snack, show, onHold, alert, confirm, ask, art, screen: () => current };
 })(window.R = window.R || {});

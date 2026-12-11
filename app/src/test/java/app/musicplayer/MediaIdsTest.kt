@@ -51,4 +51,12 @@ class MediaIdsTest {
         assertNull(MediaIds.playAllFolder(MediaIds.playAll(MediaIds.ROOT)))
         assertNull(MediaIds.playAllFolder(MediaIds.folder(uri)))
     }
+
+    @Test fun playlistIds() {
+        assertEquals("Road trip", MediaIds.playlistOf(MediaIds.playlist("Road trip")))
+        assertEquals("Gym", MediaIds.playAllPlaylist(MediaIds.playAll(MediaIds.playlist("Gym"))))
+        org.junit.Assert.assertNull(MediaIds.playlistOf("l:../x"))
+        org.junit.Assert.assertNull(MediaIds.playAllPlaylist(MediaIds.playAll("d:/music")))
+        org.junit.Assert.assertNull(MediaIds.playAllFolder(MediaIds.playAll(MediaIds.playlist("Gym"))))
+    }
 }

@@ -44,7 +44,7 @@ function find(roots, parts) {
   return found[0] || null;
 }
 
-function load() {
+function load(answers = {}) {
   const byId = {};
   const document = {
     getElementById: (id) => (byId[id] = byId[id] || new Node('div')),
@@ -62,7 +62,7 @@ function load() {
   };
   const calls = [];
   const Android = new Proxy({}, {
-    get: (_, k) => (k === 'access' ? () => 'granted' : k === 'folders' ? () => '[{"path":"/m","name":"Music"}]' : (...a) => { calls.push([k, ...a]); return ''; })
+    get: (_, k) => (answers[k] ? answers[k] : k === 'access' ? () => 'granted' : k === 'folders' ? () => '[{"path":"/m","name":"Music"}]' : (...a) => { calls.push([k, ...a]); return ''; })
   });
   const Image = function () { return new Node('img'); };
   const navigator = {};
@@ -147,17 +147,18 @@ test('the playing song in the queue has no bars icon', () => {
   assert.doesNotMatch(src, /icon\('bars'\)/);
 });
 
-test('tapping the playing bar in the library opens the queue', () => {
-  const { window } = load();
-  vm.runInContext(fs.readFileSync(path.join(JS, 'player.js'), 'utf8'), vm.createContext(window), { filename: 'player.js' });
-  assert.strictEqual(window.R.player.miniTarget('library'), 'queue');
-  assert.strictEqual(window.R.player.miniTarget('queue'), 'playing');
+test('no playback bar: only a progress line, in Library and Queue', () => {
+  const src = fs.readFileSync(path.join(JS, 'player.js'), 'utf8');
+  assert.match(src, /\$\('mini'\)\.hidden = !has \|\| !\['library', 'queue'\]\.includes\(screen\)/);
+  const html = fs.readFileSync(path.join(JS, '../index.html'), 'utf8');
+  const mini = html.slice(html.indexOf('id="mini"'), html.indexOf('<!-- Tabs -->'));
+  assert.doesNotMatch(mini, /<button|<img/, 'no buttons or artwork, just the line');
 });
 
 test('the playing row in the queue lines up with the others, with a plain play or pause button for its picture', () => {
   const env = load();
   const ctx = vm.createContext(env.window);
-  for (const f of ['format.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['format.js', 'sortable.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
   env.window.onQueue([
     { id: 't:1', title: 'A', artist: 'X', dur: 60000 },
     { id: 't:2', title: 'B', artist: 'X', dur: 60000 },
@@ -190,7 +191,7 @@ test('no how-to hints in the page text', () => {
 test('queue rows: artist under the title, length in its own column before the grip and ✕', () => {
   const env = load();
   const ctx = vm.createContext(env.window);
-  for (const f of ['format.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['format.js', 'sortable.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
   env.window.onQueue([
     { id: 't:1', title: 'A', artist: 'A very long artist name indeed', dur: 322000 },
     { id: 't:2', title: 'B', artist: 'X', dur: 61000 }
@@ -219,4 +220,22 @@ test('queue rows have even space at the left and right edges', () => {
   const button = px(/#q-list \.row > \.icon \{[^}]*width: (\d+)px/);
   const glyph = px(/\.row \.icon svg \{[^}]*width: (\d+)px/);
   assert.strictEqual(right + (button - glyph) / 2, left, 'the ✕ sits as far from the right edge as the picture does from the left');
+});
+
+test('playlist songs are laid out like the queue: picture, title, length, grip and ✕', () => {
+  const env = load({
+    playlist: () => JSON.stringify({ name: 'Gym', songs: [
+      { i: 0, id: 't:1', name: 'A', sub: 'X', dur: 61000 },
+      { i: 1, name: 'gone.mp3', gone: true }
+    ] }),
+    playlists: () => JSON.stringify([{ id: 'Gym', name: 'Gym', art: '' }])
+  });
+  const ctx = vm.createContext(env.window);
+  for (const f of ['format.js', 'sortable.js', 'playlists.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
+  env.window.R.playlists.render();
+  rows(env.byId['pl-list'])[0].listeners.click.forEach((f) => f({ stopImmediatePropagation() {}, preventDefault() {} }));
+  for (const row of rows(env.byId['pl-list'])) {
+    assert.deepStrictEqual(row.children.map((c) => c.className.split(' ')[0]), ['art', 'name', 'q-dur', 'grip', 'icon']);
+  }
+  assert.strictEqual(rows(env.byId['pl-list'])[0].children[2].textContent, '1:01');
 });

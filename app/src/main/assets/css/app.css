@@ -32,7 +32,8 @@ svg .fill, .fill { fill: currentColor; stroke: none; }
 .bar h1 { flex: 1; margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar.big { padding-top: 16px; }
 .bar.big h1 { font-size: 30px; }
-.bar-sub { margin: 2px 20px 12px; font-size: 13px; }
+#s-queue .bar h1 { flex: none; }
+.q-sub { flex: 1; min-width: 0; margin-left: 12px; padding-top: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-bar input { flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 10px 14px; border-radius: var(--btn); border: 1px solid var(--line); background: var(--surf); color: var(--txt); outline: none; }
 .search-bar input:focus { border-color: var(--acc); }
 .body { flex: 1; overflow-y: auto; padding: 0 0 24px; }
@@ -85,9 +86,9 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .crumbs .crumb:active { color: var(--txt); }
 .crumbs svg { width: 14px; height: 14px; }
 .crumbs .here { color: var(--txt); font-weight: 600; flex: 0 1 auto; }
-.lib-actions { display: flex; gap: 10px; padding: 0 16px 10px; }
-.lib-actions .btn { flex: 1; padding: 0 10px; white-space: nowrap; }
-.lib-actions .btn.up { flex: none; width: 48px; padding: 0; margin-left: auto; }
+.lib-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 0 16px 10px; }
+.lib-actions .btn { flex: none; width: 64px; padding: 0; }
+.lib-actions .btn.up { flex: none; width: 48px; padding: 0; }
 
 /* Cards (Settings) */
 .card { display: block; margin: 0 16px; border-radius: calc(var(--rad) + 4px); background: var(--surf); overflow: hidden; }
@@ -167,21 +168,9 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .seek::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--txt); border: 0; }
 
 /* Mini player */
-.mini { cursor: pointer; background: var(--surf); border-top: 1px solid var(--line); }
+.mini { background: var(--surf); }
 .mini-progress { height: 3px; background: var(--line); }
 .mini-progress div { height: 100%; width: 0; background: var(--prog); }
-.mini-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px; }
-.mini-art { position: relative; flex: none; width: 44px; height: 44px; border-radius: var(--art); overflow: hidden; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--acc), var(--surf2)); color: rgba(255,255,255,.85); }
-.mini-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; }
-.mini-art.has img { opacity: 1; }
-.mini-art .fallback { width: 22px; height: 22px; }
-.mini-text { flex: 1; min-width: 0; }
-.mini-title, .mini-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-title { font-weight: 600; font-size: 15px; }
-.mini-sub { font-size: 13px; }
-.mini .icon { width: 44px; height: 44px; }
-.mini #mini-play { width: 60px; height: 60px; }
-.mini #mini-play svg { width: 44px; height: 44px; }
 
 /* Tabs: the open one gets a pill behind its icon. */
 .tabs { display: flex; background: var(--surf); border-top: 1px solid var(--line); padding: 8px 0 12px; }
@@ -208,11 +197,11 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 /* Length, grip and ✕ are columns at the right, close together and centred on the row; the title and
    artist give way to them. */
 /* Even edges: the ✕'s own space (8px each side of its icon) plus 2px matches the 10px on the left. */
-#q-list .row { gap: 0; padding-left: 10px; padding-right: 2px; }
-#q-list .row > .art, #q-list .row > .q-toggle { margin-right: 14px; }
-#q-list .q-dur { flex: none; min-width: 40px; margin-left: 8px; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-#q-list .grip { width: 34px; }
-#q-list .row > .icon { width: 36px; }
+#pl-list .row.q, #q-list .row { gap: 0; padding-left: 10px; padding-right: 2px; }
+#q-list .row > .art, #q-list .row > .q-toggle, #pl-list .row.q > .art { margin-right: 14px; }
+#pl-list .q-dur, #q-list .q-dur { flex: none; min-width: 40px; margin-left: 8px; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#q-list .grip, #pl-list .grip { width: 34px; }
+#pl-list .row.q > .icon, #q-list .row > .icon { width: 36px; }
 #q-list .section { padding: 8px 20px 4px; }
 /* Queue: hold the grip and drag to reorder. */
 .grip { width: 40px; height: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--muted); touch-action: none; }
@@ -234,6 +223,8 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .dialog-title { margin: 0 0 8px; font-weight: 700; font-size: 18px; }
 .dialog-text { margin: 0 0 8px; color: var(--muted); font-size: 15px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog-input { width: 100%; font: inherit; font-size: 17px; padding: 10px 14px; margin: 4px 0 12px; border-radius: var(--btn); border: 1px solid var(--line); background: var(--surf2); color: var(--txt); outline: none; }
+.dialog-input:focus { border-color: var(--acc); }
 .snack { position: fixed; left: 16px; right: 16px; bottom: 140px; z-index: 20; padding: 12px 16px; border-radius: 12px; background: var(--txt); color: var(--bg); font-size: 14px; }
 
 /* Folder chooser */

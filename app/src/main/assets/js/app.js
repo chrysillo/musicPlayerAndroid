@@ -10,6 +10,7 @@
     if (R.ui.screen() === 'tags') { show('library'); return true; }
     if (R.ui.screen() === 'eq') { R.eq.back(); return true; }
     if (R.ui.screen() === 'playing') { show(R.player.from()); return true; }
+    if (R.ui.screen() === 'playlists') { if (!R.playlists.back()) show('library'); return true; }
     if (R.ui.screen() !== 'library') { show('library'); return true; }
     return R.library.up();
   }
@@ -21,6 +22,7 @@
   document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', back));
   R.library.init();
   R.queue.init();
+  R.playlists.init();
   R.player.init();
   R.tags.init();
   R.app = { back };

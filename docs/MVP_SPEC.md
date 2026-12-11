@@ -13,7 +13,7 @@ In scope:
 - Android Auto browsing and playback.
 
 Out of scope for the MVP:
-- Playlist files (M3U, PLS and others). "M4A" always means audio files.
+- Playlist files other than the app's own M3U playlists (PLS, importing others). "M4A" always means audio files.
 - Streaming and network sources.
 - Tag editing.
 - An equaliser.

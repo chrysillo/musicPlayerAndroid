@@ -44,6 +44,7 @@
     $('lib-up').hidden = top;
     if (!top) $('lib-up').setAttribute('aria-label', 'Up to ' + path[path.length - 2].name);
     $('lib-search').hidden = folders.length === 0;
+    $('lib-playlists').hidden = folders.length === 0;
     crumbs();
     // The open folder can be played or queued whole; at the top only when it's the one music folder.
     playable = top ? (folders.length === 1 ? folders[0].id : null) : h.id;
@@ -109,7 +110,7 @@
   function openSearch() {
     searching = true;
     $('lib-searchbar').hidden = false;
-    document.querySelector('#s-library > .bar:not(.search-bar)').hidden = true;
+    $('lib-bar').hidden = true;
     $('lib-crumbs').hidden = true;
     $('lib-actions').hidden = true;
     $('lib-list').hidden = true;
@@ -124,7 +125,7 @@
     searching = false;
     $('lib-q').blur();
     $('lib-searchbar').hidden = true;
-    document.querySelector('#s-library > .bar:not(.search-bar)').hidden = false;
+    $('lib-bar').hidden = false;
     $('lib-results').hidden = true;
     $('lib-noresults').hidden = true;
     $('lib-list').hidden = false;
@@ -177,6 +178,7 @@
       { label: 'Play all in this folder', icon: 'play', run: () => Android.play(it.id) },
       { label: 'Play next', icon: 'playnext', run: () => Android.playNext(it.id) },
       { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(it.id) },
+      { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, it.name) },
       { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) }
     ]);
     // Adds the whole folder to the queue in one tap, as Android Auto offers beside each folder.
@@ -197,6 +199,7 @@
     const menu = () => sheet(it.name, [
       { label: 'Play next', icon: 'playnext', run: () => Android.playNext(it.id) },
       { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(it.id) },
+      { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, it.name) },
       { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
       { label: 'Delete file', icon: 'trash', danger: true, run: () => R.tags.remove({ id: it.id, name: it.name }) }
     ]);

@@ -40,6 +40,19 @@ object MediaIds {
     fun songsFolder(id: String): String? =
         if (id.startsWith(SONGS)) id.substring(SONGS.length).takeIf { isFolder(it) && uriOf(it) != null } else null
 
+    // Playlists: the car's Playlists tab, and "l:" followed by a playlist's id (its file name).
+    const val PLAYLISTS = "lists"
+    private const val PLAYLIST = "l:"
+    fun playlist(id: String) = PLAYLIST + id
+
+    /** The playlist id inside a playlist media id, or null if [id] isn't a valid one. */
+    fun playlistOf(id: String): String? =
+        if (id.startsWith(PLAYLIST)) id.substring(PLAYLIST.length).takeIf { it.isNotEmpty() && M3u.fileStem(it) == it } else null
+
+    /** The playlist a "Play all" id plays, or null if [id] isn't one. */
+    fun playAllPlaylist(id: String): String? =
+        if (id.startsWith(PLAY_ALL)) playlistOf(id.substring(PLAY_ALL.length)) else null
+
     /** The folder a "Play all" id plays, or null if [id] isn't a valid one. */
     fun playAllFolder(id: String): String? =
         if (id.startsWith(PLAY_ALL)) id.substring(PLAY_ALL.length).takeIf { isFolder(it) && uriOf(it) != null } else null

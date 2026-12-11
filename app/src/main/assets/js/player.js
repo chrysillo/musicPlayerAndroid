@@ -1,5 +1,5 @@
-// Now playing: the full screen (cover full width, a faint glow of it behind, controls, up next), the mini
-// player and the tabs.
+// Now playing: the full screen (cover full width, a faint glow of it behind, controls, up next), the
+// progress line in Library and Queue, and the tabs.
 (function (R) {
   const { $ } = R.ui;
   let dur = 0;
@@ -16,7 +16,6 @@
     artId = id;
     const show = (ok) => {
       $('np-art').classList.toggle('has', ok);
-      $('mini-art').classList.toggle('has', ok);
       $('np-bg').style.backgroundImage = ok ? 'url("' + artUrl(id) + '")' : '';
       $('s-playing').classList.toggle('has-art', ok);
     };
@@ -26,14 +25,13 @@
     img.onload = () => { if (artId === id) show(true); };
     img.onerror = () => { if (artId === id) show(false); };
     img.src = artUrl(id);
-    $('mini-art-img').src = artUrl(id);
   }
 
-  // The mini player shows under every screen but Now playing; the tabs under all but Now playing (which
+  // The progress line shows only in Library and Queue; the tabs under all but Now playing (which
   // closes with its down arrow, a swipe down or Back), the chooser, the tag editor and the equaliser.
   function layout() {
     const screen = R.ui.screen();
-    $('mini').hidden = !has || ['playing', 'tags', 'eq'].includes(screen);
+    $('mini').hidden = !has || !['library', 'queue'].includes(screen);
     $('tab-playing').hidden = !has;
     $('tabs').hidden = ['playing', 'chooser', 'tags', 'eq'].includes(screen);
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === screen));
@@ -48,19 +46,14 @@
     const artist = s.artist && s.artist.toLowerCase() !== title.toLowerCase() ? s.artist : '';
     $('np-title').textContent = title;
     $('np-sub').textContent = artist;
-    $('mini-title').textContent = title;
-    $('mini-sub').textContent = artist;
     setArt(s.id);
     $('s-playing').classList.toggle('buffering', s.buffering);
     // Shows the pause button while playback is wanted, so a moment of buffering doesn't flicker it.
     const icon = s.wants ? '#i-pause' : '#i-play';
     $('np-play-icon').setAttribute('href', icon);
-    $('mini-play-icon').setAttribute('href', icon);
     $('np-play').setAttribute('aria-label', s.wants ? 'Pause' : 'Play');
-    $('mini-play').setAttribute('aria-label', s.wants ? 'Pause' : 'Play');
     if (R.queue && R.queue.playing) R.queue.playing(s.wants);
     $('np-next').disabled = !s.canNext;
-    $('mini-next').disabled = !s.canNext;
     $('np-shuffle').classList.toggle('on', s.shuffle);
     $('np-shuffle').setAttribute('aria-pressed', String(s.shuffle));
     $('np-shuffle').setAttribute('aria-label', s.shuffle ? 'Shuffle on' : 'Shuffle off');
@@ -162,15 +155,8 @@
     $('np-close').addEventListener('click', () => R.ui.show(from));
     $('np-eq').addEventListener('click', () => R.eq.open('playing'));
     $('np-upnext').addEventListener('click', () => R.ui.show('queue'));
-    $('mini').addEventListener('click', (e) => {
-      if (e.target.closest('button')) return;
-      // From the library it opens the queue; elsewhere, Now playing.
-      R.ui.show(miniTarget(R.ui.screen()));
-    });
     $('np-play').addEventListener('click', () => Android.toggle());
-    $('mini-play').addEventListener('click', () => Android.toggle());
     $('np-next').addEventListener('click', () => Android.next());
-    $('mini-next').addEventListener('click', () => Android.next());
     $('np-prev').addEventListener('click', () => Android.prev());
     $('np-shuffle').addEventListener('click', () => Android.shuffle());
     $('np-repeat').addEventListener('click', () => Android.repeat());
@@ -186,8 +172,5 @@
     });
   }
 
-  // Where tapping the mini player goes: the queue from the library, otherwise Now playing.
-  function miniTarget(screen) { return screen === 'library' ? 'queue' : 'playing'; }
-
-  R.player = { init, upNext, miniTarget, from: () => from };
+  R.player = { init, upNext, from: () => from };
 })(window.R = window.R || {});

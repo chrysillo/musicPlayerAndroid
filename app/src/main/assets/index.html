@@ -23,6 +23,7 @@
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M5 5l10 7-10 7z" class="fill"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h11M4 11h11M4 16h6"/><circle cx="17.5" cy="17" r="2.5"/><path d="M20 17V7l2 1"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></symbol>
@@ -51,21 +52,23 @@
 
 <!-- Library: the picked folders, then whatever folder is open -->
 <section class="screen on" id="s-library">
-  <header class="bar">
-    <button class="icon" id="lib-back" aria-label="Back" hidden><svg><use href="#i-back"/></svg></button>
-    <h1 id="lib-title">Music</h1>
-    <button class="icon dim" id="lib-search" aria-label="Search"><svg><use href="#i-search"/></svg></button>
-    <button class="icon dim" data-go="settings" id="lib-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
-  </header>
   <header class="bar search-bar" id="lib-searchbar" hidden>
     <button class="icon" id="lib-search-close" aria-label="Close search"><svg><use href="#i-back"/></svg></button>
     <input type="search" id="lib-q" placeholder="Search folders and songs" autocomplete="off" enterkeyhint="search">
   </header>
   <div class="body">
+    <!-- Scrolls away with the list. -->
+    <header class="bar" id="lib-bar">
+      <button class="icon" id="lib-back" aria-label="Back" hidden><svg><use href="#i-back"/></svg></button>
+      <h1 id="lib-title">Music</h1>
+      <button class="icon dim" data-go="playlists" id="lib-playlists" aria-label="Playlists"><svg><use href="#i-list"/></svg></button>
+      <button class="icon dim" id="lib-search" aria-label="Search"><svg><use href="#i-search"/></svg></button>
+      <button class="icon dim" data-go="settings" id="lib-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+    </header>
     <nav class="crumbs" id="lib-crumbs" aria-label="Folder path" hidden></nav>
     <div class="lib-actions" id="lib-actions" hidden>
-      <button class="btn" id="lib-playall"><svg><use href="#i-play"/></svg>Play all</button>
-      <button class="btn soft" id="lib-addall"><svg><use href="#i-addq"/></svg>Add to queue</button>
+      <button class="btn" id="lib-playall" aria-label="Play all"><svg><use href="#i-play"/></svg></button>
+      <button class="btn soft" id="lib-addall" aria-label="Add to queue"><svg><use href="#i-addq"/></svg></button>
       <button class="btn soft up" id="lib-up" aria-label="Up one folder"><svg><use href="#i-up"/></svg></button>
     </div>
     <ul class="rows" id="lib-results" hidden></ul>
@@ -79,14 +82,32 @@
   </div>
 </section>
 
+<!-- Playlists, opened from the icon beside Search: the list of them, then one open -->
+<section class="screen" id="s-playlists">
+  <header class="bar">
+    <button class="icon" id="pl-back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h1 id="pl-title">Playlists</h1>
+    <button class="icon dim" id="pl-new" aria-label="New playlist"><svg><use href="#i-plus"/></svg></button>
+  </header>
+  <div class="body">
+    <div class="lib-actions" id="pl-actions" hidden>
+      <button class="btn" id="pl-playall" aria-label="Play all"><svg><use href="#i-play"/></svg></button>
+      <button class="btn soft" id="pl-addall" aria-label="Add to queue"><svg><use href="#i-addq"/></svg></button>
+    </div>
+    <ul class="rows" id="pl-list"></ul>
+    <p class="empty muted" id="pl-empty" hidden>No playlists yet.</p>
+  </div>
+</section>
+
 <!-- Queue: tap to play, ✕ to remove, hold to move (or, with shuffle on, for more) -->
 <section class="screen" id="s-queue">
-  <header class="bar big">
-    <h1>Queue</h1>
-    <button class="text-btn" id="q-clear">Clear</button>
-  </header>
-  <p class="bar-sub muted" id="q-sub"></p>
   <div class="body">
+    <!-- Scrolls away with the list; tracks and time left sit beside the title. -->
+    <header class="bar">
+      <h1>Queue</h1>
+      <span class="q-sub muted" id="q-sub"></span>
+      <button class="text-btn" id="q-clear">Clear</button>
+    </header>
     <ul class="rows" id="q-list"></ul>
     <p class="empty muted" id="q-empty" hidden>The queue is empty. Tap a track to play it.</p>
   </div>
@@ -217,18 +238,9 @@
   </button>
 </section>
 
-<!-- Mini player under Library and Queue; tap it for Now playing -->
+<!-- The playing track's progress, a thin line above the tabs in Library and Queue -->
 <div class="mini" id="mini" hidden>
   <div class="mini-progress"><div id="mini-progress"></div></div>
-  <div class="mini-row">
-    <span class="mini-art" id="mini-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="mini-art-img"></span>
-    <div class="mini-text">
-      <div class="mini-title" id="mini-title"></div>
-      <div class="mini-sub muted" id="mini-sub"></div>
-    </div>
-    <button class="icon" id="mini-play" aria-label="Play"><svg><use id="mini-play-icon" href="#i-play"/></svg></button>
-    <button class="icon" id="mini-next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
-  </div>
 </div>
 
 <!-- Tabs -->
@@ -262,7 +274,9 @@
 <script src="js/ui.js"></script>
 <script src="js/tags.js"></script>
 <script src="js/library.js"></script>
+<script src="js/sortable.js"></script>
 <script src="js/queue.js"></script>
+<script src="js/playlists.js"></script>
 <script src="js/player.js"></script>
 <script src="js/eq.js"></script>
 <script src="js/settings.js"></script>

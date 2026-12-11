@@ -17,6 +17,7 @@ class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
     data class Volume(val path: String, val name: String)
 
     private val byId = HashMap<Long, Track>()
+    private val byPath = HashMap<String, Track>()
     private val tracksIn = HashMap<String, MutableList<Track>>()
     private val subdirs = HashMap<String, MutableSet<String>>()
     private val volumeList: List<Volume>
@@ -31,6 +32,7 @@ class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
                 ?: guessVolume(t.path)?.also { known[it] = Volume(it, defaultName(it)) }
                 ?: continue
             byId[t.id] = t
+            byPath[t.path] = t
             tracksIn.getOrPut(t.dir) { ArrayList() }.add(t)
             var up = t.dir
             while (up.length >= volume.length) {
@@ -55,6 +57,9 @@ class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
     fun volumes(): List<Volume> = volumeList
 
     fun track(id: Long): Track? = byId[id]
+
+    /** The track at a file path, as a playlist names it. */
+    fun trackAt(path: String): Track? = byPath[path]
 
     /** Whether [dir] is a volume or a folder with music somewhere inside it. */
     fun hasMusic(dir: String) = dir in tracksIn || dir in subdirs || volumeList.any { it.path == dir }
