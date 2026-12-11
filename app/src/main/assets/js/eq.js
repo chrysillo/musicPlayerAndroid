@@ -1,5 +1,5 @@
-// The equaliser in Settings: presets (Original is no EQ), ten band sliders and a preamp, which make
-// a Custom curve that's remembered. Changes apply as you go.
+// The equaliser screen, opened from Settings and from Now playing: presets (Original is no EQ), ten
+// band sliders and a preamp, which make a Custom curve that's remembered. Changes apply as you go.
 (function (R) {
   const { $, el } = R.ui;
   let cfg = null;
@@ -16,7 +16,20 @@
     timer = setTimeout(() => Android.setEq(true, cfg.preset, cfg.preamp, cfg.gains.join(',')), 60);
   }
 
+  // The curve over the sliders: each band's gain, +max at the top, -max at the bottom.
+  function curve() {
+    const n = cfg.gains.length;
+    const pts = cfg.gains.map((g, i) => {
+      const x = n > 1 ? 12 + (i * 316) / (n - 1) : 170;
+      const y = 60 - (g / cfg.max) * 54;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    });
+    $('eq-line').setAttribute('points', pts.join(' '));
+  }
+
   function render() {
+    curve();
+    document.dispatchEvent(new CustomEvent('eq'));
     document.querySelectorAll('#eq-presets button').forEach((b) => b.classList.toggle('on', b.dataset.name === cfg.preset));
     document.querySelectorAll('#eq-bands input').forEach((i, n) => {
       i.value = cfg.gains[n];
@@ -87,5 +100,14 @@
     render();
   }
 
+  // Back returns where it was opened from.
+  let from = 'settings';
+  function open(origin) {
+    from = origin || 'settings';
+    R.ui.show('eq');
+  }
+
   init();
+  R.eq = { open, back: () => R.ui.show(from), preset: () => (cfg ? cfg.preset : 'Original') };
+  if (cfg) document.dispatchEvent(new CustomEvent('eq'));
 })(window.R = window.R || {});

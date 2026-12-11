@@ -19,6 +19,7 @@ The full specification is in [MVP_SPEC.md](MVP_SPEC.md). Items are removed once 
 
 ## Next
 - [ ] Edit a song's tags and artwork (title, artist, album, album artist, year, genre, picture from the phone), or a whole folder's at once, written into the files with jaudiotagger. Built; saving a song checked on the phone. Folder edits checked on the phone too. Covers can also be found online (MusicBrainz and the Cover Art Archive, Wi-Fi only, previewed before use). To confirm: a FLAC and an M4A file, and saving a cover found online
-- [ ] Equaliser in Settings: presets Original (no EQ), Bass, Vocal, Metal and a remembered Custom curve, 10 band sliders (31 Hz to 16 kHz, ±12 dB), a preamp and Reset to original; applied in the playback service (phone, car, Bluetooth). To confirm the new presets by ear
+- [ ] Equaliser: presets Original (no EQ), Bass, Vocal, Metal and a remembered Custom curve, 10 band sliders (31 Hz to 16 kHz, ±12 dB), a preamp and Reset to original; applied in the playback service (phone, car, Bluetooth). To confirm the new presets by ear
 - [ ] Winamp-style shuffle extras: re-mix part of the order each time the queue loops (like the "shuffle morph rate"), and keep songs by the same artist or album from playing back to back
-- [ ] Give the equaliser its own screen (opened from Settings): on the Settings page, swiping up or down over the vertical sliders moves them instead of scrolling
+- [ ] The equaliser's own screen, opened from Settings and from Now playing: built (branch `ux`). To confirm on the phone that dragging a band moves it without scrolling
+- [ ] Colour themes after editor themes (Ayu Mirage, Signal, Gruvbox, Nord, Rosé Pine, Dracula), dark and light, picked in Settings, and the restyled screens from the Round 3 mockups: built (branch `ux`). To confirm on the phone

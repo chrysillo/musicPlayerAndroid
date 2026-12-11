@@ -1,22 +1,200 @@
 {
-  "Light": {
-    "bg": "#f3f4f2",
-    "surf": "#ffffff",
-    "line": "#dde0dc",
-    "txt": "#1c211f",
-    "muted": "#6b736f",
-    "acc": "#0f7c74",
-    "ink": "#ffffff",
-    "warn": "#c2410c"
-  },
-  "Dark": {
-    "bg": "#121514",
-    "surf": "#1c201e",
-    "line": "#2e3431",
-    "txt": "#edf1ef",
-    "muted": "#9aa49f",
-    "acc": "#3cc4b8",
-    "ink": "#121514",
-    "warn": "#fb923c"
+  "_comment": "The only place colours are defined. Each theme has a dark set and, where it makes sense, a light one; every set defines the same tokens. \"default\" names the theme used until the user picks one; its colours are also the native ones (the window before the page loads, and the accent Android Auto shows). :app:generateTheme turns this into theme.css, themes.js and colors.xml.",
+  "default": "ayu",
+  "themes": {
+    "ayu": {
+      "name": "Ayu Mirage",
+      "dark": {
+        "bg": "#1f2430",
+        "surf": "#242936",
+        "surf2": "#2d3443",
+        "line": "#323a4a",
+        "txt": "#cccac2",
+        "muted": "#8a9199",
+        "acc": "#ffcc66",
+        "acct": "#ffcc66",
+        "ink": "#1f2430",
+        "acc2": "#95e6cb",
+        "fold": "#73d0ff",
+        "hl": "#33415e",
+        "prog": "#ffcc66",
+        "warn": "#f28779"
+      },
+      "light": {
+        "bg": "#fcfcfc",
+        "surf": "#f3f4f5",
+        "surf2": "#e7eaed",
+        "line": "#e1e4e8",
+        "txt": "#5c6166",
+        "muted": "#6e7278",
+        "acc": "#ffaa33",
+        "acct": "#a86400",
+        "ink": "#2b2100",
+        "acc2": "#2e9a79",
+        "fold": "#2f8fd6",
+        "hl": "#ddebf9",
+        "prog": "#b26a00",
+        "warn": "#d84c4c"
+      }
+    },
+    "signal": {
+      "name": "Signal",
+      "dark": {
+        "bg": "#0a0a0a",
+        "surf": "#171717",
+        "surf2": "#242424",
+        "line": "#333333",
+        "txt": "#ffffff",
+        "muted": "#b8b8b8",
+        "acc": "#ffe14d",
+        "acct": "#ffe14d",
+        "ink": "#0a0a0a",
+        "acc2": "#ff5a36",
+        "fold": "#ffe14d",
+        "hl": "#2e2a12",
+        "prog": "#ffe14d",
+        "warn": "#ff5a36"
+      },
+      "light": {
+        "bg": "#ffffff",
+        "surf": "#f2f2f2",
+        "surf2": "#e4e4e4",
+        "line": "#d0d0d0",
+        "txt": "#0a0a0a",
+        "muted": "#474747",
+        "acc": "#ffd400",
+        "acct": "#6e5600",
+        "ink": "#0a0a0a",
+        "acc2": "#d63a16",
+        "fold": "#0a0a0a",
+        "hl": "#fff3b0",
+        "prog": "#0a0a0a",
+        "warn": "#d63a16"
+      }
+    },
+    "gruvbox": {
+      "name": "Gruvbox",
+      "dark": {
+        "bg": "#282828",
+        "surf": "#32302f",
+        "surf2": "#3c3836",
+        "line": "#45403d",
+        "txt": "#ebdbb2",
+        "muted": "#a89984",
+        "acc": "#fe8019",
+        "acct": "#fe8019",
+        "ink": "#282828",
+        "acc2": "#8ec07c",
+        "fold": "#fabd2f",
+        "hl": "#504945",
+        "prog": "#fe8019",
+        "warn": "#fb4934"
+      },
+      "light": {
+        "bg": "#fbf1c7",
+        "surf": "#f2e5bc",
+        "surf2": "#ebdbb2",
+        "line": "#d5c4a1",
+        "txt": "#3c3836",
+        "muted": "#665c54",
+        "acc": "#af3a03",
+        "acct": "#af3a03",
+        "ink": "#fbf1c7",
+        "acc2": "#427b58",
+        "fold": "#b57614",
+        "hl": "#ebdbb2",
+        "prog": "#af3a03",
+        "warn": "#9d0006"
+      }
+    },
+    "nord": {
+      "name": "Nord",
+      "dark": {
+        "bg": "#2e3440",
+        "surf": "#3b4252",
+        "surf2": "#434c5e",
+        "line": "#434c5e",
+        "txt": "#eceff4",
+        "muted": "#b6bfcd",
+        "acc": "#88c0d0",
+        "acct": "#88c0d0",
+        "ink": "#2e3440",
+        "acc2": "#a3be8c",
+        "fold": "#81a1c1",
+        "hl": "#434c5e",
+        "prog": "#88c0d0",
+        "warn": "#bf616a"
+      },
+      "light": {
+        "bg": "#eceff4",
+        "surf": "#e5e9f0",
+        "surf2": "#d8dee9",
+        "line": "#d8dee9",
+        "txt": "#2e3440",
+        "muted": "#4c566a",
+        "acc": "#5e81ac",
+        "acct": "#4c6a92",
+        "ink": "#ffffff",
+        "acc2": "#5e7f4a",
+        "fold": "#5e81ac",
+        "hl": "#d8dee9",
+        "prog": "#5e81ac",
+        "warn": "#a5444f"
+      }
+    },
+    "rose": {
+      "name": "Rosé Pine",
+      "dark": {
+        "bg": "#191724",
+        "surf": "#1f1d2e",
+        "surf2": "#26233a",
+        "line": "#2a2837",
+        "txt": "#e0def4",
+        "muted": "#908caa",
+        "acc": "#ebbcba",
+        "acct": "#ebbcba",
+        "ink": "#191724",
+        "acc2": "#9ccfd8",
+        "fold": "#c4a7e7",
+        "hl": "#2a283e",
+        "prog": "#ebbcba",
+        "warn": "#eb6f92"
+      },
+      "light": {
+        "bg": "#faf4ed",
+        "surf": "#fffaf3",
+        "surf2": "#f2e9e1",
+        "line": "#dfdad9",
+        "txt": "#575279",
+        "muted": "#797593",
+        "acc": "#d7827e",
+        "acct": "#b4637a",
+        "ink": "#2a2440",
+        "acc2": "#286983",
+        "fold": "#907aa9",
+        "hl": "#f2e9e1",
+        "prog": "#b4637a",
+        "warn": "#b4637a"
+      }
+    },
+    "dracula": {
+      "name": "Dracula",
+      "dark": {
+        "bg": "#282a36",
+        "surf": "#313341",
+        "surf2": "#44475a",
+        "line": "#3d4050",
+        "txt": "#f8f8f2",
+        "muted": "#aab0cf",
+        "acc": "#bd93f9",
+        "acct": "#bd93f9",
+        "ink": "#282a36",
+        "acc2": "#50fa7b",
+        "fold": "#ff79c6",
+        "hl": "#44475a",
+        "prog": "#bd93f9",
+        "warn": "#ff5555"
+      }
+    }
   }
 }

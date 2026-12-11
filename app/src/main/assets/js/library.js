@@ -34,7 +34,27 @@
     $('lib-title').textContent = h.name;
     $('lib-back').hidden = top;
     $('lib-search').hidden = folders.length === 0;
+    crumbs();
+    // The open folder can be played or queued whole; at the top only when it's the one music folder.
+    playable = top ? (folders.length === 1 ? folders[0].id : null) : h.id;
+    $('lib-actions').hidden = true;
     Android.browse(h.id);
+  }
+
+  // The folder id that Play all and Add to queue act on, if any.
+  let playable = null;
+
+  // Where the open folder is: the folders above it, then its own name.
+  function crumbs() {
+    const nav = $('lib-crumbs');
+    nav.textContent = '';
+    nav.hidden = path.length <= 1 || searching;
+    if (nav.hidden) return;
+    nav.appendChild(icon('folder'));
+    path.forEach((p, i) => {
+      if (i > 0) nav.appendChild(el('span', 'sep', '›'));
+      nav.appendChild(el('span', i === path.length - 1 ? 'here' : null, p.name));
+    });
   }
 
   // From native: a folder's contents. Answers for a folder no longer open are ignored.
@@ -46,7 +66,15 @@
     if (unchosen) items = [];
     const list = $('lib-list');
     list.textContent = '';
-    items.forEach((it) => list.appendChild(it.folder ? folderRow(it) : trackRow(it)));
+    const dirs = items.filter((it) => it.folder);
+    const tracks = items.filter((it) => !it.folder);
+    // Labelled sections only when a folder holds both.
+    const both = dirs.length > 0 && tracks.length > 0;
+    if (both) list.appendChild(el('li', 'section', 'Folders · ' + dirs.length));
+    dirs.forEach((it) => list.appendChild(folderRow(it)));
+    if (both) list.appendChild(el('li', 'section', 'Tracks · ' + tracks.length));
+    tracks.forEach((it) => list.appendChild(trackRow(it)));
+    $('lib-actions').hidden = !playable || items.length === 0;
     body().scrollTop = here().scroll || 0;
     $('lib-empty').hidden = items.length > 0;
     $('lib-allow').hidden = !blocked;
@@ -68,6 +96,8 @@
     searching = true;
     $('lib-searchbar').hidden = false;
     document.querySelector('#s-library > .bar:not(.search-bar)').hidden = true;
+    $('lib-crumbs').hidden = true;
+    $('lib-actions').hidden = true;
     $('lib-list').hidden = true;
     $('lib-empty').hidden = true;
     $('lib-q').value = '';
@@ -132,22 +162,30 @@
   };
 
   function menuButton(name, run) {
-    const b = iconButton('more', 'More for ' + name, run);
-    b.classList.add('menu-btn');
-    return b;
+    return iconButton('more', 'More for ' + name, run);
   }
 
+  // A folder: its artwork with a folder badge, and an arrow, since tapping goes in. Hold it for more.
   function folderRow(it) {
-    const li = el('li', 'row');
-    li.appendChild(art(it.id, 'folder'));
-    li.appendChild(el('span', 'name', it.name));
+    const li = el('li', 'row folder');
+    const wrap = el('span', 'badge-wrap');
+    wrap.appendChild(art(it.id, 'folder'));
+    const badge = el('span', 'badge');
+    badge.appendChild(icon('folder'));
+    wrap.appendChild(badge);
+    li.appendChild(wrap);
+    const name = el('span', 'name', it.name);
+    if (it.sub) name.appendChild(el('small', null, it.sub));
+    li.appendChild(name);
     const menu = () => sheet(it.name, [
       { label: 'Play all in this folder', icon: 'play', run: () => Android.play(it.id) },
-      { label: 'Play next', icon: 'next', run: () => Android.playNext(it.id) },
-      { label: 'Add to queue', icon: 'queue', run: () => Android.enqueue(it.id) },
+      { label: 'Play next', icon: 'playnext', run: () => Android.playNext(it.id) },
+      { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(it.id) },
       { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) }
     ]);
-    li.appendChild(menuButton(it.name, menu));
+    const chev = icon('chev');
+    chev.classList.add('chev');
+    li.appendChild(chev);
     onHold(li, menu);
     li.addEventListener('click', () => open(it.id, it.name));
     return li;
@@ -155,17 +193,17 @@
 
   // folderId: the folder it plays from when tapped (the open one, unless it's a search result).
   function trackRow(it, folderId) {
-    const li = el('li', 'row' + (it.bad ? ' bad' : ''));
+    const li = el('li', 'row track' + (it.bad ? ' bad' : ''));
     li.appendChild(art(it.id, 'note'));
     const name = el('span', 'name', it.name);
     const sub = [it.sub && it.sub.toLowerCase() !== it.name.toLowerCase() ? it.sub : '', it.where || ''].filter(Boolean).join(' · ');
     if (sub) name.appendChild(el('small', null, sub));
     li.appendChild(name);
     const menu = () => sheet(it.name, [
-      { label: 'Play next', icon: 'next', run: () => Android.playNext(it.id) },
-      { label: 'Add to queue', icon: 'queue', run: () => Android.enqueue(it.id) },
+      { label: 'Play next', icon: 'playnext', run: () => Android.playNext(it.id) },
+      { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(it.id) },
       { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
-      { label: 'Delete file', icon: 'trash', run: () => R.tags.remove({ id: it.id, name: it.name }) }
+      { label: 'Delete file', icon: 'trash', danger: true, run: () => R.tags.remove({ id: it.id, name: it.name }) }
     ]);
     li.appendChild(menuButton(it.name, menu));
     onHold(li, menu);
@@ -186,7 +224,8 @@
     $('lib-back').addEventListener('click', up);
     $('lib-allow').addEventListener('click', () => Android.requestAccess());
     $('lib-choose').addEventListener('click', () => R.settings.openChooser('library'));
-    $('lib-refresh').addEventListener('click', () => Android.refresh());
+    $('lib-playall').addEventListener('click', () => { if (playable) Android.play(playable); });
+    $('lib-addall').addEventListener('click', () => { if (playable) Android.enqueue(playable); });
     load();
   }
 

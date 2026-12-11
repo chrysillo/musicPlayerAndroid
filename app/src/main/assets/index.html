@@ -7,6 +7,9 @@
 <title>Music Player</title>
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="css/app.css">
+<!-- The colour theme goes on <html> before anything draws. -->
+<script src="themes.js"></script>
+<script src="js/theme.js"></script>
 </head>
 <body>
 
@@ -30,6 +33,17 @@
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M4 7h3.5c2 0 3 1 4.5 3.5S14.5 17 16.5 17H20M4 17h3.5c1.3 0 2.2-.5 3-1.5M13.5 8.5c.8-1 1.7-1.5 3-1.5H20M17 4l3 3-3 3M17 14l3 3-3 3"/></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M5 11V9a2 2 0 0 1 2-2h12M16 4l3 3-3 3M19 13v2a2 2 0 0 1-2 2H5M8 20l-3-3 3-3"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-6M4 11V3M12 21v-9M12 8V3M20 21v-4M20 13V3M1 15h6M9 8h6M17 17h6"/></symbol>
+  <symbol id="i-addq" viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h7M17 15v6M14 18h6"/></symbol>
+  <symbol id="i-playnext" viewBox="0 0 24 24"><path d="M4 6h10M4 12h10M4 18h6M15 13l5 4-5 4z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-sd" viewBox="0 0 24 24"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 3v4M13 3v4"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><rect x="4" y="10" width="3" height="10" rx="1" class="fill"/><rect x="10.5" y="5" width="3" height="15" rx="1" class="fill"/><rect x="17" y="12" width="3" height="8" rx="1" class="fill"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/></symbol>
 </svg>
 
@@ -38,15 +52,19 @@
   <header class="bar">
     <button class="icon" id="lib-back" aria-label="Back" hidden><svg><use href="#i-back"/></svg></button>
     <h1 id="lib-title">Music</h1>
-    <button class="icon" id="lib-search" aria-label="Search"><svg><use href="#i-search"/></svg></button>
-    <button class="icon" id="lib-refresh" aria-label="Refresh"><svg><use href="#i-refresh"/></svg></button>
-    <button class="icon" data-go="settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+    <button class="icon dim" id="lib-search" aria-label="Search"><svg><use href="#i-search"/></svg></button>
+    <button class="icon dim" data-go="settings" id="lib-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
   </header>
   <header class="bar search-bar" id="lib-searchbar" hidden>
     <button class="icon" id="lib-search-close" aria-label="Close search"><svg><use href="#i-back"/></svg></button>
     <input type="search" id="lib-q" placeholder="Search folders and songs" autocomplete="off" enterkeyhint="search">
   </header>
   <div class="body">
+    <nav class="crumbs" id="lib-crumbs" aria-label="Folder path" hidden></nav>
+    <div class="lib-actions" id="lib-actions" hidden>
+      <button class="btn" id="lib-playall"><svg><use href="#i-play"/></svg>Play all</button>
+      <button class="btn soft" id="lib-addall"><svg><use href="#i-addq"/></svg>Add to queue</button>
+    </div>
     <ul class="rows" id="lib-results" hidden></ul>
     <p class="empty muted" id="lib-noresults" hidden>Nothing found.</p>
     <ul class="rows" id="lib-list"></ul>
@@ -58,12 +76,13 @@
   </div>
 </section>
 
-<!-- Queue -->
+<!-- Queue: tap to play, ✕ to remove, hold to move (or, with shuffle on, for more) -->
 <section class="screen" id="s-queue">
-  <header class="bar">
+  <header class="bar big">
     <h1>Queue</h1>
     <button class="text-btn" id="q-clear">Clear</button>
   </header>
+  <p class="bar-sub muted" id="q-sub"></p>
   <div class="body">
     <ul class="rows" id="q-list"></ul>
     <p class="empty muted" id="q-empty" hidden>The queue is empty. Tap a track to play it.</p>
@@ -77,23 +96,48 @@
     <h1>Settings</h1>
   </header>
   <div class="body">
-    <h2>Music folder</h2>
-    <ul class="rows" id="set-folders"></ul>
+    <h2>Music folders</h2>
+    <ul class="rows card" id="set-folders"></ul>
     <p class="muted pad" id="set-none">No music folder chosen yet.</p>
     <div class="pad">
-      <button class="btn" id="set-choose"><svg><use href="#i-folder"/></svg>Choose music folder</button>
+      <button class="btn soft wide" id="set-choose"><svg><use href="#i-plus"/></svg>Choose music folder</button>
     </div>
-    <h2>Equaliser</h2>
-    <div class="pad eq">
-      <div class="eq-presets" id="eq-presets"></div>
-      <div class="eq-bands" id="eq-bands"></div>
-      <label class="eq-pre"><span class="muted">Preamp</span><input type="range" id="eq-preamp" min="-12" max="12" step="0.5"><span class="eq-val" id="eq-preamp-val"></span></label>
-      <button class="text-btn" id="eq-reset">Reset to original</button>
-    </div>
+    <h2>Library</h2>
+    <button class="card link" id="set-refresh">
+      <svg class="lead"><use href="#i-refresh"/></svg>
+      <span class="grow"><b>Refresh library</b><small class="muted">Picks up newly copied files</small></span>
+    </button>
+    <h2>Sound</h2>
+    <button class="card link" id="set-eq">
+      <svg class="lead"><use href="#i-sliders"/></svg>
+      <span class="grow"><b>Equaliser</b><small class="muted" id="set-eq-preset"></small></span>
+      <svg class="dim"><use href="#i-chev"/></svg>
+    </button>
     <h2>Theme</h2>
-    <div class="pad seg" id="set-theme" role="radiogroup" aria-label="Theme">
-      <button data-theme-mode="light" role="radio">Light</button>
-      <button data-theme-mode="dark" role="radio">Dark</button>
+    <div class="swatches" id="set-palettes" role="radiogroup" aria-label="Colour theme"></div>
+    <div class="seg" id="set-theme" role="radiogroup" aria-label="Brightness">
+      <button data-theme-mode="dark" role="radio"><svg><use href="#i-moon"/></svg>Dark</button>
+      <button data-theme-mode="light" role="radio"><svg><use href="#i-sun"/></svg>Light</button>
+    </div>
+    <p class="muted note" id="set-theme-note"></p>
+  </div>
+</section>
+
+<!-- Equaliser: presets (Original is no EQ), ten bands and a preamp; opened from Settings and Now playing -->
+<section class="screen" id="s-eq">
+  <header class="bar">
+    <button class="icon" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h1>Equaliser</h1>
+  </header>
+  <div class="body eq">
+    <p class="muted note">Applies to everything this app plays: phone, Bluetooth and Android Auto.</p>
+    <div class="eq-presets" id="eq-presets"></div>
+    <svg class="eq-curve" id="eq-curve" viewBox="0 0 340 120" preserveAspectRatio="none" aria-hidden="true"><path class="mid" d="M0 60H340"/><polyline id="eq-line" points=""/></svg>
+    <div class="eq-bands" id="eq-bands"></div>
+    <h2>Preamp</h2>
+    <label class="eq-pre"><input type="range" id="eq-preamp" min="-12" max="12" step="0.5" aria-label="Preamp"><span class="eq-val" id="eq-preamp-val"></span></label>
+    <div class="pad">
+      <button class="btn soft wide" id="eq-reset"><svg><use href="#i-refresh"/></svg>Reset to original</button>
     </div>
   </div>
 </section>
@@ -135,11 +179,19 @@
   </div>
 </section>
 
-<!-- Now playing: the cover fills the background, with the controls over it -->
+<!-- Now playing: the cover full width with the controls under it, over a faint glow of its colours -->
 <section class="screen" id="s-playing">
-  <div class="np-bg" id="np-bg"></div>
-  <div class="np-main">
+  <div class="np-bg" id="np-bg" aria-hidden="true"></div>
+  <div class="np-top">
     <span class="np-art" id="np-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="np-art-img"></span>
+    <div class="np-head">
+      <button class="icon" id="np-close" aria-label="Close Now playing"><svg><use href="#i-down"/></svg></button>
+      <div class="np-chip-wrap"><span class="np-chip" id="np-output" hidden><svg><use href="#i-bt"/></svg><span id="np-output-name"></span></span></div>
+      <button class="icon" id="np-eq" aria-label="Equaliser"><svg><use href="#i-sliders"/></svg><span class="dot" id="np-eq-dot" hidden></span></button>
+      <button class="icon" data-tab="queue" aria-label="Queue"><svg><use href="#i-queue"/></svg></button>
+    </div>
+  </div>
+  <div class="np-main">
     <div class="np-text">
       <div class="np-title" id="np-title"></div>
       <div class="np-sub" id="np-sub"></div>
@@ -154,6 +206,11 @@
       <button class="mode" id="np-repeat" aria-label="Repeat off" aria-pressed="false"><svg><use href="#i-repeat"/></svg><span class="one" id="np-repeat-one" hidden>1</span></button>
     </div>
   </div>
+  <button class="upnext" id="np-upnext" hidden>
+    <span class="art" id="np-upnext-art"></span>
+    <span class="grow"><span class="label">Up next</span><span class="upnext-name" id="np-upnext-name"></span></span>
+    <svg><use href="#i-chev"/></svg>
+  </button>
 </section>
 
 <!-- Mini player under Library and Queue; tap it for Now playing -->
@@ -172,9 +229,9 @@
 
 <!-- Tabs -->
 <nav class="tabs" id="tabs">
-  <button class="tab on" data-tab="library"><svg><use href="#i-folder"/></svg><span>Library</span></button>
-  <button class="tab" data-tab="playing" id="tab-playing" hidden><svg><use href="#i-play"/></svg><span>Playing</span></button>
-  <button class="tab" data-tab="queue"><svg><use href="#i-queue"/></svg><span>Queue</span></button>
+  <button class="tab on" data-tab="library"><span class="pill"><svg><use href="#i-folder"/></svg></span>Library</button>
+  <button class="tab" data-tab="playing" id="tab-playing" hidden><span class="pill"><svg><use href="#i-play"/></svg></span>Playing</button>
+  <button class="tab" data-tab="queue"><span class="pill"><svg><use href="#i-queue"/></svg></span>Queue</button>
 </nav>
 
 <!-- Covers found online: tap one to preview it, then use it or go back -->
@@ -203,8 +260,8 @@
 <script src="js/library.js"></script>
 <script src="js/queue.js"></script>
 <script src="js/player.js"></script>
-<script src="js/settings.js"></script>
 <script src="js/eq.js"></script>
+<script src="js/settings.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

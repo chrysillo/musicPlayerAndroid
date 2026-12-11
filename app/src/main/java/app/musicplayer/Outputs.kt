@@ -26,4 +26,7 @@ object Outputs {
         devices.firstOrNull { it.type in USB }?.let { return it.name.ifBlank { "USB audio" } }
         return "Phone speaker"
     }
+
+    /** Whether music goes to a Bluetooth device, the only time Now playing names the output. */
+    fun bluetooth(devices: List<Device>): Boolean = devices.any { it.type in BLUETOOTH }
 }

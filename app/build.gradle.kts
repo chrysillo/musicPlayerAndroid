@@ -34,9 +34,11 @@ dependencies {
 }
 
 /**
- * Generates the app's colours from design/theme.json, the single source of truth:
- * - assets/theme.css: CSS custom properties, light by default and dark under prefers-color-scheme
- * - res/values/colors.xml: fixed light_* and dark_* colours plus theme_* aliases (light)
+ * Generates the app's colours from design/theme.json, the single source of truth. It holds several
+ * themes, each with a dark set of tokens and, where it makes sense, a light one.
+ * - assets/theme.css: CSS custom properties for each theme and mode, chosen by data-palette and data-theme on <html>
+ * - assets/themes.js: the list of themes for the picker in Settings (name, whether it has a light set, swatch colours)
+ * - res/values/colors.xml: the default theme's light_* and dark_* colours plus theme_* aliases (light)
  * - res/values-night/colors.xml: theme_* aliases (dark)
  */
 abstract class GenerateThemeTask : DefaultTask() {
@@ -47,25 +49,56 @@ abstract class GenerateThemeTask : DefaultTask() {
     @TaskAction
     fun generate() {
         @Suppress("UNCHECKED_CAST")
-        val themes = groovy.json.JsonSlurper().parse(themeFile.get().asFile) as Map<String, Map<String, String>>
-        val light = themes.getValue("Light")
-        val dark = themes.getValue("Dark")
-        require(light.keys == dark.keys) { "Light and dark must define the same tokens" }
+        val doc = groovy.json.JsonSlurper().parse(themeFile.get().asFile) as Map<String, Any>
+        val defaultId = doc.getValue("default") as String
+        @Suppress("UNCHECKED_CAST")
+        val themes = doc.getValue("themes") as Map<String, Map<String, Any>>
+        @Suppress("UNCHECKED_CAST")
+        fun tokens(theme: Map<String, Any>, mode: String) = theme[mode] as Map<String, String>?
+        require(defaultId in themes) { "The default theme must be one of the themes" }
+        val keys = tokens(themes.getValue(defaultId), "dark")!!.keys
+        themes.forEach { (id, t) ->
+            require(id.matches(Regex("[a-z]{1,20}"))) { "Theme ids are 1 to 20 lower-case letters: $id" }
+            val dark = requireNotNull(tokens(t, "dark")) { "Every theme needs a dark set: $id" }
+            require(dark.keys == keys) { "$id dark must define the same tokens as the others" }
+            tokens(t, "light")?.let { require(it.keys == keys) { "$id light must define the same tokens as the others" } }
+        }
+        // A theme without a light set shows its dark one in light mode too.
+        fun set(t: Map<String, Any>, mode: String) = tokens(t, mode) ?: tokens(t, "dark")!!
 
         fun cssVars(tokens: Map<String, String>, indent: String) =
             tokens.entries.joinToString("\n") { (k, v) -> "$indent--$k: $v;" }
         fun xmlColor(name: String, value: String) = "    <color name=\"$name\">${value.uppercase()}</color>"
         fun write(file: java.io.File, text: String) { file.parentFile.mkdirs(); file.writeText(text) }
         val header = "Generated from design/theme.json by :app:generateTheme. Do not edit."
+        val def = themes.getValue(defaultId)
 
         write(assetsDir.get().file("theme.css").asFile, buildString {
             appendLine("/* $header */")
-            // Follows the system unless the page sets data-theme="light" or "dark" on <html>.
-            appendLine(":root {\n  color-scheme: light;\n${cssVars(light, "  ")}\n}")
-            appendLine("@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) {\n    color-scheme: dark;\n${cssVars(dark, "    ")}\n  }\n}")
-            appendLine(":root[data-theme=\"dark\"] {\n  color-scheme: dark;\n${cssVars(dark, "  ")}\n}")
+            // Until the page sets data-palette and data-theme on <html>: the default theme, dark.
+            appendLine(":root {\n  color-scheme: dark;\n${cssVars(set(def, "dark"), "  ")}\n}")
+            themes.forEach { (id, t) ->
+                listOf("dark", "light").forEach { mode ->
+                    val scheme = if (tokens(t, mode) != null) mode else "dark"
+                    appendLine(":root[data-palette=\"$id\"][data-theme=\"$mode\"] {\n  color-scheme: $scheme;\n${cssVars(set(t, mode), "  ")}\n}")
+                }
+            }
         })
 
+        write(assetsDir.get().file("themes.js").asFile, buildString {
+            appendLine("// $header")
+            val list = themes.map { (id, t) ->
+                mapOf(
+                    "id" to id, "name" to t["name"], "light" to (tokens(t, "light") != null),
+                    "dark" to set(t, "dark").filterKeys { it in setOf("bg", "acc", "acc2") },
+                    "day" to set(t, "light").filterKeys { it in setOf("bg", "acc", "acc2") }
+                )
+            }
+            appendLine("window.THEMES = " + groovy.json.JsonOutput.toJson(mapOf("default" to defaultId, "list" to list)) + ";")
+        })
+
+        val light = set(def, "light")
+        val dark = set(def, "dark")
         val res = resDir.get().asFile
         write(res.resolve("values/colors.xml"), buildString {
             appendLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- $header -->\n<resources>")

@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
@@ -105,7 +106,7 @@ class MainActivity : Activity() {
         contentResolver.persistedUriPermissions.forEach {
             try { contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { /* gone */ }
         }
-        routes = OutputRoutes(this) { label -> js("window.onOutput && onOutput(${JSONObject.quote(label)})") }
+        routes = OutputRoutes(this) { label, bluetooth -> js("window.onOutput && onOutput(${JSONObject.quote(label)}, $bluetooth)") }
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -200,9 +201,16 @@ class MainActivity : Activity() {
     private fun themeMode(): String = ui.getString("theme", null)?.takeIf { it == "light" || it == "dark" }
         ?: if ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) "dark" else "light"
 
+    // The colour theme picked in Settings ("" until then: the default one) and its backgrounds, which the
+    // page sends so the window and system bars match it. A theme without a light set ("bgLight" "") is always dark.
+    private fun palette(): String = ui.getString("palette", null) ?: ""
+
     private fun applyTheme() {
-        val night = themeMode() == "dark"
-        val bg = getColor(if (night) R.color.dark_bg else R.color.light_bg)
+        val hasLight = palette().isEmpty() || !ui.getString("bgLight", null).isNullOrEmpty()
+        val night = themeMode() == "dark" || !hasLight
+        val picked = ui.getString(if (night) "bgDark" else "bgLight", null)
+        val bg = picked?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+            ?: getColor(if (night) R.color.dark_bg else R.color.light_bg)
         root.setBackgroundColor(bg)
         web.setBackgroundColor(bg)
         window.setBackgroundDrawable(ColorDrawable(bg))
@@ -711,6 +719,17 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setTheme(mode: String) {
             if (mode != "light" && mode != "dark") return
             ui.edit().putString("theme", mode).apply()
+            main.post { applyTheme() }
+        }
+
+        /** The colour theme's id, or "" for the default. */
+        @JavascriptInterface fun palette(): String = this@MainActivity.palette()
+
+        /** Picks a colour theme; [bgLight] is "" for one that has no light set. */
+        @JavascriptInterface fun setPalette(id: String, bgDark: String, bgLight: String) {
+            val hex = Regex("#[0-9a-fA-F]{6}")
+            if (!id.matches(Regex("[a-z]{1,20}")) || !bgDark.matches(hex) || (bgLight.isNotEmpty() && !bgLight.matches(hex))) return
+            ui.edit().putString("palette", id).putString("bgDark", bgDark).putString("bgLight", bgLight).apply()
             main.post { applyTheme() }
         }
 

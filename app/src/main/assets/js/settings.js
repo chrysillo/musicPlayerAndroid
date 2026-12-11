@@ -1,21 +1,56 @@
 // Settings, and the music folder chooser: storage (phone, SD card) first, then folders that hold music.
 (function (R) {
-  // The theme: light or dark.
-  function setTheme(mode) {
-    document.documentElement.setAttribute('data-theme', mode);
+  const { $, el, icon, iconButton, show } = R.ui;
+
+  // ---- Theme: a swatch per colour theme, then dark or light ----
+
+  function renderTheme() {
+    const box = $('set-palettes');
+    if (!box.children.length) {
+      R.theme.list().forEach((t) => {
+        const b = el('button', 'swatch');
+        b.setAttribute('role', 'radio');
+        b.dataset.palette = t.id;
+        b.setAttribute('aria-label', t.name + ' theme');
+        const c = el('span', 'chip-c');
+        // Shown in the colours of the mode in use, so the swatch looks like what it gives.
+        c.appendChild(el('i', 'a'));
+        c.appendChild(el('i', 'b'));
+        b.appendChild(c);
+        b.appendChild(el('span', null, t.name));
+        b.addEventListener('click', () => R.theme.setPalette(t.id));
+        box.appendChild(b);
+      });
+    }
+    const light = R.theme.mode() === 'light';
+    box.querySelectorAll('.swatch').forEach((b) => {
+      const t = R.theme.list().find((x) => x.id === b.dataset.palette);
+      const set = light && t.light ? t.day : t.dark;
+      const c = b.querySelector('.chip-c');
+      c.style.background = set.bg;
+      c.querySelector('.a').style.background = set.acc;
+      c.querySelector('.b').style.background = set.acc2;
+      const on = t.id === R.theme.palette();
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    const hasLight = R.theme.hasLight();
+    const mode = hasLight ? R.theme.mode() : 'dark';
     document.querySelectorAll('[data-theme-mode]').forEach((b) => {
       const on = b.dataset.themeMode === mode;
       b.classList.toggle('on', on);
       b.setAttribute('aria-checked', String(on));
+      b.disabled = !hasLight && b.dataset.themeMode === 'light';
     });
+    const name = (R.theme.list().find((x) => x.id === R.theme.palette()) || {}).name;
+    $('set-theme-note').textContent = hasLight ? 'Light and Dark follow the phone until you pick one.' : name + ' has no light version.';
   }
-  setTheme(Android.theme());
-  document.querySelectorAll('[data-theme-mode]').forEach((b) => b.addEventListener('click', () => {
-    Android.setTheme(b.dataset.themeMode);
-    setTheme(b.dataset.themeMode);
-  }));
+  document.querySelectorAll('[data-theme-mode]').forEach((b) => b.addEventListener('click', () => R.theme.setMode(b.dataset.themeMode)));
+  document.addEventListener('theme', renderTheme);
+  renderTheme();
 
-  const { $, el, icon, iconButton, show } = R.ui;
+  // ---- Music folders, the library and the equaliser ----
+
 
   function folders() {
     try { return JSON.parse(Android.folders()); } catch (e) { return []; }
@@ -27,7 +62,10 @@
     list.textContent = '';
     chosen.forEach((f) => {
       const li = el('li', 'row');
-      li.appendChild(icon('folder'));
+      // On the phone's own storage or on a card (or USB drive).
+      const tile = el('span', 'tile');
+      tile.appendChild(icon(f.path.startsWith('/storage/emulated/') ? 'phone' : 'sd'));
+      li.appendChild(tile);
       const name = el('span', 'name', f.name);
       name.appendChild(el('small', null, f.path));
       li.appendChild(name);
@@ -35,7 +73,14 @@
       list.appendChild(li);
     });
     $('set-none').hidden = chosen.length > 0;
+    list.hidden = chosen.length === 0;
   }
+
+  function eqPreset() {
+    $('set-eq-preset').textContent = R.eq ? R.eq.preset() : '';
+  }
+  document.addEventListener('eq', eqPreset);
+  eqPreset();
 
   // The chooser's open folders, top first; "" is the list of storage volumes.
   let trail = [];
@@ -84,6 +129,8 @@
   }
 
   $('set-choose').addEventListener('click', () => openChooser('settings'));
+  $('set-refresh').addEventListener('click', () => { Android.refresh(); R.ui.snack('Refreshing the library'); });
+  $('set-eq').addEventListener('click', () => R.eq.open('settings'));
   $('ch-back').addEventListener('click', chooserBack);
   $('ch-use').addEventListener('click', () => use(true));
   $('ch-add').addEventListener('click', () => use(false));
