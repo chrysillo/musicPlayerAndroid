@@ -37,6 +37,9 @@ import java.util.concurrent.Executors
 class PlaybackService : MediaLibraryService() {
     companion object {
         // Buttons beside the transport controls, in the notification and on Android Auto.
+        /** Where the equaliser setting is kept; the app's Settings writes it, the player follows. */
+        const val EQ_PREFS = "eq"
+        const val EQ_KEY = "state"
         private val SHUFFLE = SessionCommand("app.musicplayer.SHUFFLE", Bundle.EMPTY)
         private val REPEAT = SessionCommand("app.musicplayer.REPEAT", Bundle.EMPTY)
     }
@@ -60,7 +63,9 @@ class PlaybackService : MediaLibraryService() {
             .setTargetBufferBytes(Buffering.TARGET_BYTES)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
-        player = ExoPlayer.Builder(this)
+        eq.state = Eq.State.decode(eqPrefs.getString(EQ_KEY, null))
+        eqPrefs.registerOnSharedPreferenceChangeListener(eqListener)
+        player = ExoPlayer.Builder(this, EqRenderers())
             .setLoadControl(load)
             // Handles audio focus: pauses for a call, ducks under navigation prompts.
             .setAudioAttributes(
@@ -93,11 +98,34 @@ class PlaybackService : MediaLibraryService() {
         session?.release()
         session = null
         player.release()
+        eqPrefs.unregisterOnSharedPreferenceChangeListener(eqListener)
         work.shutdown()
         super.onDestroy()
     }
 
     /** Puts back the last queue, paused where it was. */
+    // ---- Equaliser ----
+
+    private val eq = EqProcessor()
+    private val eqPrefs by lazy { getSharedPreferences(EQ_PREFS, MODE_PRIVATE) }
+    // Kept as a field: SharedPreferences holds listeners weakly.
+    private val eqListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == EQ_KEY) eq.state = Eq.State.decode(prefs.getString(EQ_KEY, null))
+    }
+
+    /** The default renderers, with the equaliser in the audio path. */
+    @OptIn(UnstableApi::class)
+    private inner class EqRenderers : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+        override fun buildAudioSink(
+            context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean
+        ): androidx.media3.exoplayer.audio.AudioSink =
+            androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(eq))
+                .build()
+    }
+
     private fun restore() {
         val state = queue.load()
         if (state.tracks.isEmpty()) return

@@ -50,6 +50,7 @@ class MainActivity : Activity() {
         private const val REQ_ACCESS = 1
         private const val REQ_WRITE = 2
         private const val REQ_IMAGE = 3
+        private const val REQ_DELETE = 4
 
         /** The most songs one folder edit changes. */
         private const val MAX_EDIT = 500
@@ -232,6 +233,9 @@ class MainActivity : Activity() {
     // The picture chosen for the edit being made, scaled down and as JPEG; cleared when an edit starts.
     @Volatile private var pickedArt: ByteArray? = null
 
+    // A song waiting for Android's permission to move it to the trash.
+    private var pendingDelete: String? = null
+
     // An edit waiting for Android's permission to modify the files.
     private var pendingEdit: Pair<List<LibraryIndex.Track>, TagEditor.Edit>? = null
 
@@ -239,6 +243,11 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
+            REQ_DELETE -> {
+                val id = pendingDelete
+                pendingDelete = null
+                if (resultCode == RESULT_OK && id != null) deleted(id)
+            }
             REQ_IMAGE -> data?.data?.takeIf { resultCode == RESULT_OK }?.let { uri -> tagWork.execute { loadPicture(uri) } }
             REQ_WRITE -> {
                 val edit = pendingEdit
@@ -250,6 +259,16 @@ class MainActivity : Activity() {
                 tagWork.execute { applyEdit(edit.first, edit.second) }
             }
         }
+    }
+
+    /** After a song went to the trash: out of the queue (the next one plays if it was playing), and out of the lists. */
+    private fun deleted(id: String) {
+        browser?.let { b ->
+            for (i in b.mediaItemCount - 1 downTo 0) if (b.getMediaItemAt(i).mediaId == id) b.removeMediaItem(i)
+        }
+        Library.clearCache()
+        toast("Moved to the trash")
+        js("window.onDeleted && onDeleted(${JSONObject.quote(id)})")
     }
 
     private fun loadPicture(uri: android.net.Uri) = loadPicture { contentResolver.openInputStream(uri) }
@@ -282,10 +301,12 @@ class MainActivity : Activity() {
 
     private fun applyEdit(files: List<LibraryIndex.Track>, edit: TagEditor.Edit) {
         var failed = 0
-        for (t in files) {
+        for ((n, t) in files.withIndex()) {
+            if (files.size > 1) js("window.onTagsProgress && onTagsProgress(${n + 1}, ${files.size})")
             try {
                 tags.write(library.contentUri(t.id), t.path, edit)
             } catch (e: Exception) {
+                android.util.Log.w("MusicPlayer", "Couldn't save tags to ${t.fileName}", e)
                 failed++
             }
         }
@@ -628,6 +649,27 @@ class MainActivity : Activity() {
             }
         }
 
+        /**
+         * Moves a song's file to the trash (restorable from the Files app for 30 days, then removed)
+         * after Android asks the user.
+         */
+        @JavascriptInterface fun deleteFile(id: String) {
+            if (!MediaIds.isTrack(id) || !MediaIds.isValid(id)) return
+            val t = library.files(id, 1).firstOrNull() ?: return
+            main.post {
+                if (Build.VERSION.SDK_INT < 30) { toast("Deleting needs Android 11 or newer"); return@post }
+                pendingDelete = id
+                val pi = android.provider.MediaStore.createTrashRequest(contentResolver, listOf(library.contentUri(t.id)), true)
+                try {
+                    @Suppress("DEPRECATION")
+                    startIntentSenderForResult(pi.intentSender, REQ_DELETE, null, 0, 0, 0)
+                } catch (e: Exception) {
+                    pendingDelete = null
+                    toast("Couldn't ask to delete the file")
+                }
+            }
+        }
+
         /** Opens the picture picker; the choice comes back in onArtPicked(preview). */
         @JavascriptInterface fun pickArtwork() = main.post {
             val intent = if (Build.VERSION.SDK_INT >= 33) Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
@@ -673,6 +715,26 @@ class MainActivity : Activity() {
                     js("window.onTagsSaved && onTagsSaved(false)")
                 }
             }
+        }
+
+        /** The equaliser: its bands, the presets, and what's set now. */
+        @JavascriptInterface fun eq(): String {
+            val st = Eq.State.decode(getSharedPreferences(PlaybackService.EQ_PREFS, MODE_PRIVATE).getString(PlaybackService.EQ_KEY, null))
+            val presets = JSONArray()
+            Eq.PRESETS.forEach { p ->
+                presets.put(JSONObject().put("name", p.name).put("preamp", p.preamp.toDouble()).put("gains", JSONArray(p.gains.map { it.toDouble() })))
+            }
+            return JSONObject().put("bands", JSONArray(Eq.BANDS.toList())).put("max", Eq.MAX_DB.toDouble()).put("presets", presets)
+                .put("on", st.on).put("preset", st.preset).put("preamp", st.preamp.toDouble())
+                .put("gains", JSONArray(st.gains.map { it.toDouble() })).toString()
+        }
+
+        /** Sets the equaliser; the player picks it up straight away. */
+        @JavascriptInterface fun setEq(on: Boolean, preset: String, preamp: Double, gains: String) {
+            val g = gains.split(',').mapNotNull { it.toFloatOrNull() }
+            if (g.size != Eq.BANDS.size) return
+            val st = Eq.State(on, preset.take(40), g.map(Eq::clamp).toFloatArray(), Eq.clamp(preamp.toFloat()))
+            getSharedPreferences(PlaybackService.EQ_PREFS, MODE_PRIVATE).edit().putString(PlaybackService.EQ_KEY, st.encode()).apply()
         }
 
         /** The theme: "light" or "dark". */

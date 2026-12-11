@@ -115,6 +115,11 @@
     body().scrollTop = 0;
   }
 
+  // From native: a song went to the trash. The open folder, or the search, is shown again without it.
+  window.onDeleted = function () {
+    if (searching) { const q = $('lib-q').value.trim(); if (q) Android.search(q); } else load();
+  };
+
   window.onSearch = function (query, items, songs) {
     if (searching && query === $('lib-q').value.trim().slice(0, 200)) showResults(items, songs);
   };
@@ -159,7 +164,8 @@
     const menu = () => sheet(it.name, [
       { label: 'Play next', icon: 'next', run: () => Android.playNext(it.id) },
       { label: 'Add to queue', icon: 'queue', run: () => Android.enqueue(it.id) },
-      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) }
+      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
+      { label: 'Delete file', icon: 'trash', run: () => R.tags.remove({ id: it.id, name: it.name }) }
     ]);
     li.appendChild(menuButton(it.name, menu));
     onHold(li, menu);

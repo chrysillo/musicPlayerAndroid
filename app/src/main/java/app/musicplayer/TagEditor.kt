@@ -16,6 +16,11 @@ import java.util.logging.Logger
  * modify the file (MediaStore.createWriteRequest) first.
  */
 class TagEditor(private val ctx: Context) {
+    init {
+        // Copies left behind by an edit that was cut short (the app closed mid-save).
+        File(ctx.cacheDir, "tags").listFiles()?.forEach { it.delete() }
+    }
+
     /** A change: fields to set (an empty value clears the field), and the picture to set or remove. */
     class Edit(val fields: Map<String, String>, val art: ByteArray?, val removeArt: Boolean)
 
@@ -32,6 +37,8 @@ class TagEditor(private val ctx: Context) {
 
         init {
             Logger.getLogger("org.jaudiotagger").level = Level.OFF
+            // Genres as words ("Funk"), not the old ID3v1 numbers ("(5)") that many players show as-is.
+            org.jaudiotagger.tag.TagOptionSingleton.getInstance().isWriteMp3GenresAsText = true
         }
     }
 

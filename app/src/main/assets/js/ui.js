@@ -124,5 +124,18 @@
     return box;
   }
 
-  R.ui = { $, el, icon, iconButton, sheet, closeTop, snack, show, onHold, alert, art, screen: () => current };
+  // A question with Cancel and an action button; run() is called only if the action is chosen.
+  function confirm(title, text, action, run) {
+    alert(title, text);
+    const row = document.querySelector('.scrim.center .dialog-actions');
+    row.textContent = '';
+    const cancel = el('button', 'text-btn', 'Cancel');
+    cancel.addEventListener('click', closeTop);
+    const ok = el('button', 'text-btn danger', action);
+    ok.addEventListener('click', () => { closeTop(); run(); });
+    row.appendChild(cancel);
+    row.appendChild(ok);
+  }
+
+  R.ui = { $, el, icon, iconButton, sheet, closeTop, snack, show, onHold, alert, confirm, art, screen: () => current };
 })(window.R = window.R || {});

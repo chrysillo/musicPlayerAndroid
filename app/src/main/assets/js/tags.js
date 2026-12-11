@@ -116,7 +116,6 @@
       const card = el('button', 'cv-card');
       const img = new Image();
       img.alt = '';
-      img.loading = 'lazy';
       img.src = r.thumb;
       // Albums the archive has no cover for are dropped.
       img.onload = () => { card.hidden = false; shown++; $('cv-status').textContent = 'Tap a cover to see it larger.'; };
@@ -154,6 +153,11 @@
     Android.useOnlineArtwork(chosen.id);
   }
 
+  // From native: saving a folder, song n of total. Saving keeps going if the screen is left.
+  window.onTagsProgress = function (n, total) {
+    R.ui.snack('Saving ' + n + ' of ' + total + '…');
+  };
+
   // From native: saved (true), or cancelled or refused (false).
   window.onTagsSaved = function (ok) {
     saving = false;
@@ -172,5 +176,12 @@
     $('tg-form').addEventListener('submit', (e) => { e.preventDefault(); save(); });
   }
 
-  R.tags = { edit, init, closeCovers };
+    // Moving a song's file to the trash, after asking.
+  function remove(it) {
+    R.ui.confirm('Delete "' + it.name + '"?',
+      'The file goes to the trash: you can restore it from the Files app for 30 days.',
+      'Delete', () => Android.deleteFile(it.id));
+  }
+
+  R.tags = { edit, init, closeCovers, remove };
 })(window.R = window.R || {});
