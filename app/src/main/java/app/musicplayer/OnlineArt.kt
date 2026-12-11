@@ -37,7 +37,7 @@ class OnlineArt(private val ctx: Context) {
     fun search(artist: String, album: String, title: String): JSONArray {
         val (entity, query) = CoverQuery.of(artist, album, title) ?: return JSONArray()
         val url = "https://musicbrainz.org/ws/2/$entity/?fmt=json&limit=25&query=" + URLEncoder.encode(query, "UTF-8")
-        val json = JSONObject(String(get(url), Charsets.UTF_8))
+        val json = JSONObject(String(getPolitely(url), Charsets.UTF_8))
         val out = JSONArray()
         val seen = HashSet<String>()
         fun add(group: JSONObject?, fallbackArtist: String) {
@@ -78,6 +78,17 @@ class OnlineArt(private val ctx: Context) {
         return try { get(large(groupId, 1200)) } catch (e: Exception) { get(large(groupId, 500)) }
     }
 
+    /** MusicBrainz answers 503 when asked too often; it's asked again, a little later, a few times. */
+    private fun getPolitely(url: String): ByteArray {
+        var wait = 1200L
+        repeat(3) {
+            try { return get(url) } catch (e: Busy) { Thread.sleep(wait); wait *= 2 }
+        }
+        return get(url)
+    }
+
+    private class Busy : Exception()
+
     private fun get(url: String): ByteArray {
         var target = URL(url)
         repeat(5) {
@@ -96,6 +107,7 @@ class OnlineArt(private val ctx: Context) {
                     target = next
                     return@repeat
                 }
+                if (code == 503) throw Busy()
                 if (code != 200) throw IllegalStateException("HTTP $code")
                 c.inputStream.use { input ->
                     val out = ByteArrayOutputStream()
