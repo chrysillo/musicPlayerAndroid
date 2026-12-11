@@ -1,7 +1,8 @@
 // The queue screen, in play order (shuffled while shuffle is on): what's played, dimmed; what's playing,
-// a row like the others with a play symbol for its picture and its own colours (progress is on the
-// playing bar); then what's next. Tap a row to play it, ✕ to remove it, hold it and drag
-// to move it (shuffle off); holding without moving, or any hold with shuffle on, opens its menu.
+// a row like the others in its own colours, its artwork darkened under pause (or play), and tapping it
+// pauses or plays, never restarts (progress is on the playing bar); then what's next. Tap another row to
+// play it, ✕ to remove it, hold it and drag to move it (shuffle off); holding without moving, or any hold
+// with shuffle on, opens its menu.
 (function (R) {
   const { $, el, icon, iconButton, sheet, art } = R.ui;
 
@@ -9,10 +10,10 @@
   let wants = false;
   function playing(on) {
     wants = !!on;
-    const b = document.querySelector('#q-list .now .q-toggle');
-    if (!b) return;
-    b.querySelector('use').setAttribute('href', wants ? '#i-pause' : '#i-play');
-    b.setAttribute('aria-label', wants ? 'Pause' : 'Play');
+    const li = document.querySelector('#q-list .now');
+    if (!li) return;
+    li.querySelector('.mark use').setAttribute('href', wants ? '#i-pause' : '#i-play');
+    li.setAttribute('aria-label', (wants ? 'Pause ' : 'Play ') + li.dataset.title);
   }
 
   // The last list, for the time left.
@@ -41,10 +42,14 @@
       let li;
       if (i === nowAt) {
         li = el('li', 'row now');
-        // A plain play or pause button where the artwork goes, as on the playing bar.
-        const toggle = iconButton(wants ? 'pause' : 'play', wants ? 'Pause' : 'Play', () => Android.toggle());
-        toggle.classList.add('q-toggle');
-        li.appendChild(toggle);
+        // Its artwork with pause or play over it: the whole row is the button.
+        const pic = art(it.id, 'note');
+        const mark = icon(wants ? 'pause' : 'play');
+        mark.classList.add('mark');
+        pic.appendChild(mark);
+        li.appendChild(pic);
+        li.dataset.title = title;
+        li.setAttribute('aria-label', (wants ? 'Pause ' : 'Play ') + title);
         const name = el('span', 'name', title);
         if (artist) name.appendChild(el('small', null, artist));
         li.appendChild(name);
@@ -69,7 +74,8 @@
       list.appendChild(li);
       li.classList.add('q');
       li.dataset.pos = String(i);
-      li.addEventListener('click', () => Android.jump(at));
+      // The playing row pauses or plays; any other plays from there.
+      li.addEventListener('click', () => (i === nowAt ? Android.toggle() : Android.jump(at)));
       hold(li, i, () => sheet(artist ? artist + ' – ' + title : title, [
         { label: 'Play now', icon: 'play', run: () => Android.jump(at) },
         { label: 'Remove from queue', icon: 'close', run: () => Android.removeAt(at) },
@@ -123,8 +129,31 @@
   // Moving happens only with shuffle off, where the list's order is the queue's own.
   const posAt = (i) => (shown.items[i] && shown.items[i].i !== undefined ? shown.items[i].i : i);
 
+  // ---- Undo ----
+
+  // From native, after a change it can take back: a tap replaced the queue ("replace", n songs before),
+  // songs were added ("add", "next"), or it was cleared ("clear"). The snackbar offers Undo; a replaced
+  // queue also gets a line at the top of the queue for a minute.
+  const UNDO_TEXT = { replace: 'Queue replaced', add: 'Added to queue', next: 'Playing next', clear: 'Queue cleared' };
+  let prevTimer = 0;
+  window.onUndoable = function (kind, n) {
+    hidePrevious();
+    R.ui.snack(UNDO_TEXT[kind] || 'Queue changed', { label: 'Undo', run: () => { hidePrevious(); Android.undo(); } });
+    if (kind !== 'replace') return;
+    $('q-prev-text').textContent = 'Previous queue · ' + n + (n === 1 ? ' song' : ' songs');
+    $('q-prev').hidden = false;
+    prevTimer = setTimeout(hidePrevious, 60000);
+  };
+
+  function hidePrevious() {
+    clearTimeout(prevTimer);
+    $('q-prev').hidden = true;
+  }
+
   function init() {
     $('q-clear').addEventListener('click', () => Android.clearQueue());
+    $('q-prev-restore').addEventListener('click', () => { hidePrevious(); Android.undo(); });
+    $('q-prev-close').addEventListener('click', () => { hidePrevious(); Android.forgetUndo(); });
     document.addEventListener('screen', (e) => { if (e.detail === 'queue') scrollToNow(); });
   }
 

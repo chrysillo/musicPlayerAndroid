@@ -393,6 +393,26 @@ class MainActivity : Activity() {
 
     private fun itemFor(id: String) = MediaItem.Builder().setMediaId(id).build()
 
+    // ---- Undo for the queue changes made on the phone ----
+    // Only the page's own taps go through here; Android Auto, Bluetooth and the notification talk to the
+    // service directly and are neither tracked nor affected. Kept in memory: an undo doesn't outlive the app.
+
+    /** The queue before a change: its songs' ids, the current one and where it was. */
+    private class QueueSnapshot(val ids: List<String>, val index: Int, val positionMs: Long)
+    private var undoSnapshot: QueueSnapshot? = null
+
+    /**
+     * Remembers the queue, makes [change], then offers Undo on the page ([kind]: replace, add, next or
+     * clear). Changing an empty queue by replacing or clearing it has nothing to take back.
+     */
+    private fun undoable(b: MediaBrowser, kind: String, change: () -> Unit) {
+        val before = QueueSnapshot((0 until b.mediaItemCount).map { b.getMediaItemAt(it).mediaId }, b.currentMediaItemIndex, b.currentPosition)
+        change()
+        if (before.ids.isEmpty() && (kind == "replace" || kind == "clear")) return
+        undoSnapshot = before
+        js("window.onUndoable && onUndoable(${JSONObject.quote(kind)}, ${before.ids.size})")
+    }
+
     private fun validIndex(i: Int, b: MediaBrowser) = i in 0 until minOf(b.mediaItemCount, MAX_INDEX)
 
     /** What the page can call. Arguments come from the page, so each is checked. */
@@ -506,11 +526,7 @@ class MainActivity : Activity() {
                     val tracks = try { f.get().value } catch (e: Exception) { null }?.filterNot(Library::isFolderItem).orEmpty()
                     val start = tracks.indexOfFirst { it.mediaId == trackId }
                     if (start < 0) return@addListener
-                    browser?.run {
-                        setMediaItems(tracks, start, 0)
-                        prepare()
-                        play()
-                    }
+                    browser?.let { p -> undoable(p, "replace") { p.setMediaItems(tracks, start, 0); p.prepare(); p.play() } }
                 }, onMain)
             }
         }
@@ -518,25 +534,27 @@ class MainActivity : Activity() {
         /** Plays a track or a whole folder now, replacing the queue. */
         @JavascriptInterface fun play(id: String) {
             if (!MediaIds.isFolder(id) && !MediaIds.isTrack(id)) return
-            withPlayer { b -> b.setMediaItem(itemFor(id)); b.prepare(); b.play() }
+            withPlayer { b -> undoable(b, "replace") { b.setMediaItem(itemFor(id)); b.prepare(); b.play() } }
         }
 
         @JavascriptInterface fun playNext(id: String) {
             if (!MediaIds.isFolder(id) && !MediaIds.isTrack(id)) return
             withPlayer { b ->
-                val at = if (b.mediaItemCount == 0) 0 else b.currentMediaItemIndex + 1
-                b.addMediaItem(at, itemFor(id))
-                if (b.mediaItemCount == 0 || b.playbackState == Player.STATE_IDLE) b.prepare()
-                toast("Playing next")
+                undoable(b, "next") {
+                    val at = if (b.mediaItemCount == 0) 0 else b.currentMediaItemIndex + 1
+                    b.addMediaItem(at, itemFor(id))
+                    if (b.mediaItemCount == 0 || b.playbackState == Player.STATE_IDLE) b.prepare()
+                }
             }
         }
 
         @JavascriptInterface fun enqueue(id: String) {
             if (!MediaIds.isFolder(id) && !MediaIds.isTrack(id)) return
             withPlayer { b ->
-                b.addMediaItem(itemFor(id))
-                if (b.playbackState == Player.STATE_IDLE) b.prepare()
-                toast("Added to queue")
+                undoable(b, "add") {
+                    b.addMediaItem(itemFor(id))
+                    if (b.playbackState == Player.STATE_IDLE) b.prepare()
+                }
             }
         }
 
@@ -607,15 +625,16 @@ class MainActivity : Activity() {
             if (tracks.isEmpty()) return
             // Its place among the songs still there.
             val start = songs.take(index.coerceIn(0, songs.size)).count { it != null }.coerceAtMost(tracks.size - 1)
-            withPlayer { b -> b.setMediaItems(tracks, start, 0); b.prepare(); b.play() }
+            withPlayer { b -> undoable(b, "replace") { b.setMediaItems(tracks, start, 0); b.prepare(); b.play() } }
         }
 
         @JavascriptInterface fun enqueuePlaylist(id: String) {
             if (playlists.read(id) == null) return
             withPlayer { b ->
-                b.addMediaItem(itemFor(MediaIds.playlist(id)))
-                if (b.playbackState == Player.STATE_IDLE) b.prepare()
-                toast("Added to queue")
+                undoable(b, "add") {
+                    b.addMediaItem(itemFor(MediaIds.playlist(id)))
+                    if (b.playbackState == Player.STATE_IDLE) b.prepare()
+                }
             }
         }
 
@@ -793,7 +812,19 @@ class MainActivity : Activity() {
             if (validIndex(i, b)) b.removeMediaItem(i)
         }
 
-        @JavascriptInterface fun clearQueue() = withPlayer { b -> b.clearMediaItems() }
+        @JavascriptInterface fun clearQueue() = withPlayer { b -> undoable(b, "clear") { b.clearMediaItems() } }
+
+        /** Takes back the last change offered for undo: the queue, its current song and position return. */
+        @JavascriptInterface fun undo() = withPlayer { b ->
+            val s = undoSnapshot ?: return@withPlayer
+            undoSnapshot = null
+            if (s.ids.isEmpty()) { b.clearMediaItems(); return@withPlayer }
+            b.setMediaItems(s.ids.map { itemFor(it) }, s.index.coerceIn(0, s.ids.size - 1), s.positionMs)
+            b.prepare()
+        }
+
+        /** The Previous queue line was dismissed: nothing to undo any more. */
+        @JavascriptInterface fun forgetUndo() = main.post { undoSnapshot = null }
 
         @JavascriptInterface fun toggle() = withPlayer { b ->
             if (b.playWhenReady) b.pause() else {
