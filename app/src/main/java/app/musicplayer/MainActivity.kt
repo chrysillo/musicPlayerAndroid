@@ -186,16 +186,13 @@ class MainActivity : Activity() {
     }
 
     /** Colours the window and system bar icons to match the page, which follows the system's dark setting. */
-    // "system", "light" or "dark", chosen in Settings.
+    // "light" or "dark", chosen in Settings; until then, whatever the phone uses.
     private val ui by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
-    private fun themeMode() = ui.getString("theme", "system") ?: "system"
+    private fun themeMode(): String = ui.getString("theme", null)?.takeIf { it == "light" || it == "dark" }
+        ?: if ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) "dark" else "light"
 
     private fun applyTheme() {
-        val night = when (themeMode()) {
-            "light" -> false
-            "dark" -> true
-            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        }
+        val night = themeMode() == "dark"
         val bg = getColor(if (night) R.color.dark_bg else R.color.light_bg)
         root.setBackgroundColor(bg)
         web.setBackgroundColor(bg)
@@ -255,15 +252,18 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun loadPicture(uri: android.net.Uri) {
+    private fun loadPicture(uri: android.net.Uri) = loadPicture { contentResolver.openInputStream(uri) }
+
+    /** Scales a picture to fit ArtSize.MAX as JPEG, keeps it for the edit, and shows it in the editor. */
+    private fun loadPicture(open: () -> java.io.InputStream?) {
         try {
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
             val (w, h) = ArtSize.fit(bounds.outWidth, bounds.outHeight)
             if (w == 0) throw IllegalArgumentException()
             var sample = 1
             while (bounds.outWidth / (sample * 2) >= w) sample *= 2
-            val raw = contentResolver.openInputStream(uri)?.use {
+            val raw = open()?.use {
                 android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
             } ?: throw IllegalArgumentException()
             val bmp = android.graphics.Bitmap.createScaledBitmap(raw, w, h, true)
@@ -277,6 +277,8 @@ class MainActivity : Activity() {
             toast("Couldn't open that picture")
         }
     }
+
+    private val online by lazy { OnlineArt(this) }
 
     private fun applyEdit(files: List<LibraryIndex.Track>, edit: TagEditor.Edit) {
         var failed = 0
@@ -595,6 +597,37 @@ class MainActivity : Activity() {
             return o.toString()
         }
 
+        /** Whether covers can be looked up online now: only on Wi-Fi. */
+        @JavascriptInterface fun onWifi(): Boolean = online.onWifi()
+
+        /** Looks up covers online; answers onArtResults(list) or onArtResults(null, message). */
+        @JavascriptInterface fun findArtwork(artist: String, album: String, title: String) {
+            tagWork.execute {
+                val result = try {
+                    if (!online.onWifi()) null to "Connect to Wi-Fi to look up covers"
+                    else online.search(artist.take(200), album.take(200), title.take(200)) to null
+                } catch (e: Exception) {
+                    android.util.Log.w("MusicPlayer", "Cover search failed", e)
+                    null to "Couldn't reach MusicBrainz"
+                }
+                js("window.onArtResults && onArtResults(${result.first ?: "null"}, ${JSONObject.quote(result.second ?: "")})")
+            }
+        }
+
+        /** Downloads the chosen online cover into the edit, as if picked from the phone. */
+        @JavascriptInterface fun useOnlineArtwork(groupId: String) {
+            tagWork.execute {
+                try {
+                    if (!online.onWifi()) throw IllegalStateException()
+                    val bytes = online.download(groupId)
+                    loadPicture { java.io.ByteArrayInputStream(bytes) }
+                } catch (e: Exception) {
+                    toast("Couldn't download that cover")
+                    js("window.onArtPicked && onArtPicked(null)")
+                }
+            }
+        }
+
         /** Opens the picture picker; the choice comes back in onArtPicked(preview). */
         @JavascriptInterface fun pickArtwork() = main.post {
             val intent = if (Build.VERSION.SDK_INT >= 33) Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
@@ -642,11 +675,11 @@ class MainActivity : Activity() {
             }
         }
 
-        /** The theme: "system", "light" or "dark". */
+        /** The theme: "light" or "dark". */
         @JavascriptInterface fun theme(): String = themeMode()
 
         @JavascriptInterface fun setTheme(mode: String) {
-            if (mode !in listOf("system", "light", "dark")) return
+            if (mode != "light" && mode != "dark") return
             ui.edit().putString("theme", mode).apply()
             main.post { applyTheme() }
         }

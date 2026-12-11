@@ -1,0 +1,117 @@
+package app.musicplayer
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Finds album covers online, only when asked and only on Wi-Fi: MusicBrainz for the albums, the
+ * Cover Art Archive for their pictures. Nothing about the user is sent, only the artist, album or
+ * title being searched for. Network calls; never on the main thread.
+ */
+class OnlineArt(private val ctx: Context) {
+    companion object {
+        private const val AGENT = "MusicPlayer/0.1 (Android)"
+        private const val MAX_BYTES = 15 * 1024 * 1024
+        private const val RESULTS = 12
+
+        fun thumb(groupId: String) = "https://coverartarchive.org/release-group/$groupId/front-250"
+        private fun large(groupId: String, size: Int) = "https://coverartarchive.org/release-group/$groupId/front-$size"
+    }
+
+    /** On Wi-Fi (or another network that isn't metered). */
+    fun onWifi(): Boolean {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+    }
+
+    /** Albums that may have a cover: [{ id, title, artist, year, thumb }]. */
+    fun search(artist: String, album: String, title: String): JSONArray {
+        val (entity, query) = CoverQuery.of(artist, album, title) ?: return JSONArray()
+        val url = "https://musicbrainz.org/ws/2/$entity/?fmt=json&limit=25&query=" + URLEncoder.encode(query, "UTF-8")
+        val json = JSONObject(String(get(url), Charsets.UTF_8))
+        val out = JSONArray()
+        val seen = HashSet<String>()
+        fun add(group: JSONObject?, fallbackArtist: String) {
+            val id = group?.optString("id").orEmpty()
+            if (id.isEmpty() || !seen.add(id) || out.length() >= RESULTS) return
+            out.put(
+                JSONObject().put("id", id).put("title", group?.optString("title").orEmpty())
+                    .put("artist", fallbackArtist)
+                    .put("year", (group?.optString("first-release-date").orEmpty()).take(4))
+                    .put("type", group?.optString("primary-type").orEmpty())
+                    .put("thumb", thumb(id))
+            )
+        }
+        fun credit(o: JSONObject): String =
+            o.optJSONArray("artist-credit")?.optJSONObject(0)?.optString("name").orEmpty()
+        if (entity == "release-group") {
+            val groups = json.optJSONArray("release-groups") ?: JSONArray()
+            for (i in 0 until groups.length()) groups.optJSONObject(i)?.let { add(it, credit(it)) }
+        } else {
+            val recs = json.optJSONArray("recordings") ?: JSONArray()
+            for (i in 0 until recs.length()) {
+                val rec = recs.optJSONObject(i) ?: continue
+                val releases = rec.optJSONArray("releases") ?: continue
+                for (j in 0 until releases.length()) {
+                    val rel = releases.optJSONObject(j) ?: continue
+                    val group = rel.optJSONObject("release-group") ?: continue
+                    if (!group.has("first-release-date")) group.put("first-release-date", rel.optString("date"))
+                    add(group, credit(rec))
+                }
+            }
+        }
+        return out
+    }
+
+    /** The album's front cover, as large as the archive has up to 1200 px. */
+    fun download(groupId: String): ByteArray {
+        require(Regex("[0-9a-f-]{36}").matches(groupId)) { "Bad id" }
+        return try { get(large(groupId, 1200)) } catch (e: Exception) { get(large(groupId, 500)) }
+    }
+
+    private fun get(url: String): ByteArray {
+        var target = URL(url)
+        repeat(5) {
+            val c = target.openConnection() as HttpURLConnection
+            c.connectTimeout = 10_000
+            c.readTimeout = 20_000
+            c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent", AGENT)
+            c.setRequestProperty("Accept", "application/json, image/*")
+            try {
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val next = URL(target, c.getHeaderField("Location") ?: throw IllegalStateException("Redirect"))
+                    // HTTPS only, so nothing is fetched in the clear.
+                    if (next.protocol != "https") throw IllegalStateException("Not https")
+                    target = next
+                    return@repeat
+                }
+                if (code != 200) throw IllegalStateException("HTTP $code")
+                c.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > MAX_BYTES) throw IllegalStateException("Too big")
+                    }
+                    return out.toByteArray()
+                }
+            } finally {
+                c.disconnect()
+            }
+        }
+        throw IllegalStateException("Too many redirects")
+    }
+}

@@ -4,6 +4,7 @@
 
   function back() {
     if (closeTop()) return true;
+    if (R.tags.closeCovers()) return true;
     if (R.ui.screen() === 'library' && R.library.closeSearch()) return true;
     if (R.ui.screen() === 'chooser') return R.settings.chooserBack();
     if (R.ui.screen() === 'tags') { show('library'); return true; }

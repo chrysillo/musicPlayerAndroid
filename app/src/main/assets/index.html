@@ -84,7 +84,6 @@
     </div>
     <h2>Theme</h2>
     <div class="pad seg" id="set-theme" role="radiogroup" aria-label="Theme">
-      <button data-theme-mode="system" role="radio">System</button>
       <button data-theme-mode="light" role="radio">Light</button>
       <button data-theme-mode="dark" role="radio">Dark</button>
     </div>
@@ -103,6 +102,7 @@
       <span class="tg-art" id="tg-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="tg-art-img"></span>
       <div class="tg-art-actions">
         <button class="btn" id="tg-pick">Choose picture</button>
+        <button class="btn ghost" id="tg-online">Find online</button>
         <button class="text-btn" id="tg-remove">Remove picture</button>
       </div>
     </div>
@@ -168,6 +168,24 @@
   <button class="tab" data-tab="playing" id="tab-playing" hidden><svg><use href="#i-play"/></svg><span>Playing</span></button>
   <button class="tab" data-tab="queue"><svg><use href="#i-queue"/></svg><span>Queue</span></button>
 </nav>
+
+<!-- Covers found online: tap one to preview it, then use it or go back -->
+<div class="covers" id="covers" hidden>
+  <header class="bar">
+    <button class="icon" id="cv-close" aria-label="Close"><svg><use href="#i-back"/></svg></button>
+    <h1>Covers online</h1>
+  </header>
+  <p class="muted pad" id="cv-status"></p>
+  <div class="cv-grid" id="cv-grid"></div>
+  <div class="cv-preview" id="cv-preview" hidden>
+    <img alt="" id="cv-big">
+    <p class="cv-caption" id="cv-caption"></p>
+    <div class="cv-actions">
+      <button class="text-btn" id="cv-back">Back</button>
+      <button class="btn" id="cv-use">Use this cover</button>
+    </div>
+  </div>
+</div>
 
 <div class="snack" id="snack" role="status" hidden></div>
 

@@ -79,11 +79,80 @@
     if (R.ui.screen() === 'tags') R.ui.show(from === 'tags' ? 'library' : from);
   }
 
-  // From native: the chosen picture, as a data URL for the preview.
+  // From native: the chosen picture, as a data URL for the preview; null if it couldn't be had.
   window.onArtPicked = function (preview) {
+    $('tg-online').disabled = false;
+    $('tg-online').textContent = 'Find online';
+    if (!preview) return;
     art = 'new';
     setArt(preview);
   };
+
+  // ---- Covers online (Wi-Fi only) ----
+
+  const field = (k) => { const i = document.querySelector('#tg-form input[name="' + k + '"]'); return i ? i.value.trim() : ''; };
+  let chosen = null;
+
+  function findOnline() {
+    if (!Android.onWifi()) { R.ui.snack('Connect to Wi-Fi to look up covers'); return; }
+    const artist = field('artist') || field('albumArtist');
+    // A folder without a shared album is usually named after it.
+    const album = field('album') || (info.folder ? target.name : '');
+    const title = info.folder ? '' : field('title');
+    $('cv-grid').textContent = '';
+    $('cv-preview').hidden = true;
+    $('cv-status').textContent = 'Searching for ' + [artist, album || title].filter(Boolean).join(' – ') + '…';
+    $('covers').hidden = false;
+    Android.findArtwork(artist, album, title);
+  }
+
+  window.onArtResults = function (list, message) {
+    if ($('covers').hidden) return;
+    const grid = $('cv-grid');
+    grid.textContent = '';
+    if (!list) { $('cv-status').textContent = message; return; }
+    let shown = 0;
+    list.forEach((r) => {
+      const card = el('button', 'cv-card');
+      const img = new Image();
+      img.alt = '';
+      img.loading = 'lazy';
+      img.src = r.thumb;
+      // Albums the archive has no cover for are dropped.
+      img.onload = () => { card.hidden = false; shown++; $('cv-status').textContent = 'Tap a cover to see it larger.'; };
+      img.onerror = () => { card.remove(); if (!grid.children.length) $('cv-status').textContent = 'No covers found.'; };
+      card.hidden = true;
+      card.appendChild(img);
+      card.appendChild(el('span', 'cv-name', r.title));
+      card.appendChild(el('span', 'cv-sub muted', [r.artist, r.year, r.type].filter(Boolean).join(' · ')));
+      card.addEventListener('click', () => preview(r));
+      grid.appendChild(card);
+    });
+    $('cv-status').textContent = list.length ? 'Loading covers…' : 'No albums found. Check the artist and album fields.';
+  };
+
+  function preview(r) {
+    chosen = r;
+    $('cv-big').src = r.thumb.replace('front-250', 'front-500');
+    $('cv-caption').textContent = [r.artist, r.title, r.year].filter(Boolean).join(' · ');
+    $('cv-preview').hidden = false;
+  }
+
+  function closeCovers() {
+    if ($('covers').hidden) return false;
+    if (!$('cv-preview').hidden) { $('cv-preview').hidden = true; return true; }
+    $('covers').hidden = true;
+    return true;
+  }
+
+  function useChosen() {
+    if (!chosen) return;
+    $('covers').hidden = true;
+    $('cv-preview').hidden = true;
+    $('tg-online').disabled = true;
+    $('tg-online').textContent = 'Downloading…';
+    Android.useOnlineArtwork(chosen.id);
+  }
 
   // From native: saved (true), or cancelled or refused (false).
   window.onTagsSaved = function (ok) {
@@ -95,9 +164,13 @@
   function init() {
     $('tg-save').addEventListener('click', save);
     $('tg-pick').addEventListener('click', () => Android.pickArtwork());
+    $('tg-online').addEventListener('click', findOnline);
+    $('cv-close').addEventListener('click', () => { $('covers').hidden = true; });
+    $('cv-back').addEventListener('click', () => { $('cv-preview').hidden = true; });
+    $('cv-use').addEventListener('click', useChosen);
     $('tg-remove').addEventListener('click', () => { art = 'remove'; setArt(null); });
     $('tg-form').addEventListener('submit', (e) => { e.preventDefault(); save(); });
   }
 
-  R.tags = { edit, init };
+  R.tags = { edit, init, closeCovers };
 })(window.R = window.R || {});
