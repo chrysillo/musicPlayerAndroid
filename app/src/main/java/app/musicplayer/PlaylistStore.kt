@@ -58,6 +58,13 @@ class PlaylistStore(private val dir: File) {
         else p.copy(entries = p.entries.toMutableList().apply { add(to, removeAt(from)) })
     }
 
+    /** Points every playlist's songs inside folder [from] to [to], after a rename. */
+    fun movePaths(from: String, to: String) = synchronized(lock) {
+        list().forEach { s ->
+            update(s.id) { p -> p.copy(entries = p.entries.map { it.copy(path = FolderAccess.moved(it.path, from, to)) }) }
+        }
+    }
+
     private fun update(id: String, change: (M3u.Playlist) -> M3u.Playlist): Boolean = synchronized(lock) {
         val p = read(id) ?: return false
         write(id, change(p))

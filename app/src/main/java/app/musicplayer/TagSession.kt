@@ -81,8 +81,16 @@ class TagSession(context: Context, private val library: Library, private val js:
             }
             o.put("file", t.fileName)
         } else {
-            files.map { it.artist }.distinct().singleOrNull()?.let { fields.put("artist", it) }
-            files.map { it.album }.distinct().singleOrNull()?.let { fields.put("album", it) }
+            // Each field the songs all share is shown, so a saved year is there next time.
+            val read = if (files.size > 60) emptyList() else files.mapNotNull { t -> try { tags.read(t.path).first } catch (e: Exception) { null } }
+            if (read.size == files.size) {
+                TagEditor.FIELDS.keys.filter { it != "title" }.forEach { k ->
+                    read.map { it[k].orEmpty() }.distinct().singleOrNull()?.takeIf { it.isNotEmpty() }?.let { fields.put(k, it) }
+                }
+            } else {
+                files.map { it.artist }.distinct().singleOrNull()?.let { fields.put("artist", it) }
+                files.map { it.album }.distinct().singleOrNull()?.let { fields.put("album", it) }
+            }
         }
         return o.put("fields", fields)
     }
@@ -155,7 +163,7 @@ class TagSession(context: Context, private val library: Library, private val js:
             toast(result.message)
             // Nothing written: the editor stays open with what was typed.
             finish(result.ok)
-            js("window.onFolders && onFolders()")
+            js("window.onTagsChanged && onTagsChanged()")
         }
         MediaScannerConnection.scanFile(app, paths, null) { _, _ -> if (tracker.scanned()) done.run() }
         // Should Android never report back on a file, the save still ends rather than staying locked.

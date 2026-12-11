@@ -2,11 +2,10 @@
 (function (R) {
   const { $, el } = R.ui;
   const LABELS = {
-    title: 'Title', artist: 'Artist', album: 'Album', albumArtist: 'Album artist',
-    year: 'Year', genre: 'Genre'
+    title: 'Title', artist: 'Artist', album: 'Album', year: 'Year'
   };
   // For a folder, the fields that make sense for every song in it.
-  const FOLDER_FIELDS = ['artist', 'album', 'albumArtist', 'year', 'genre'];
+  const FOLDER_FIELDS = ['artist', 'album', 'year'];
 
   let target = null; // { id, name }
   let info = null;   // what tagsOf() answered
@@ -82,13 +81,12 @@
       input.value = (info.fields && info.fields[k]) || '';
       input.defaultValue = input.value;
       if (k === 'year') input.inputMode = 'numeric';
+      input.enterKeyHint = 'done';
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
       if (folder) input.placeholder = '—';
       label.appendChild(input);
       form.appendChild(label);
     });
-    const submit = el('button', 'btn', 'Save');
-    submit.type = 'submit';
-    form.appendChild(submit);
     setArt(artUrl(it.id));
     loadingArt = false;
     setSaving(false);
@@ -132,7 +130,7 @@
   function findOnline() {
     if (saving) return;
     if (!Android.onWifi()) { R.ui.snack('Connect to Wi-Fi to look up covers'); return; }
-    const artist = field('artist') || field('albumArtist');
+    const artist = field('artist');
     // A folder without a shared album is usually named after it.
     const album = field('album') || (info.folder ? target.name : '');
     const title = info.folder ? '' : field('title');

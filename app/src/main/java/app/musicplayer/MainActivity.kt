@@ -52,6 +52,7 @@ class MainActivity : Activity() {
         private const val REQ_WRITE = 2
         private const val REQ_IMAGE = 3
         private const val REQ_DELETE = 4
+        private const val REQ_TREE = 5
 
         /** The most songs one folder edit changes. */
         private const val MAX_EDIT = 500
@@ -71,6 +72,9 @@ class MainActivity : Activity() {
     private lateinit var library: Library
     private lateinit var routes: OutputRoutes
     private val playlists by lazy { PlaylistStore(this) }
+    private val access by lazy { FolderAccess(this) }
+    // A rename waiting for the folder picker's grant: the folder's id and its new name.
+    private var pendingRename: Pair<String, String>? = null
     private val main = Handler(Looper.getMainLooper())
     private val onMain = Executor { main.post(it) }
     private var browserFuture: ListenableFuture<MediaBrowser>? = null
@@ -288,6 +292,17 @@ class MainActivity : Activity() {
                 pendingDelete = null
                 if (resultCode == RESULT_OK && id != null) deleted(id)
             }
+            REQ_TREE -> {
+                val tree = data?.data?.takeIf { resultCode == RESULT_OK }
+                if (tree != null) try { access.keep(tree) } catch (e: Exception) { /* not kept; rename asks again */ }
+                val rename = pendingRename
+                pendingRename = null
+                if (rename != null) {
+                    val path = pathOf(rename.first).orEmpty()
+                    if (access.canRename(path)) applyRename(rename.first, rename.second)
+                    else if (tree != null) toast("Renaming needs access to a folder above this one")
+                }
+            }
             REQ_IMAGE -> {
                 val uri = data?.data?.takeIf { resultCode == RESULT_OK }
                 // The page waits for an answer either way, so cancelling the picker unlocks Save.
@@ -326,6 +341,41 @@ class MainActivity : Activity() {
     private fun js(code: String) = main.post {
         if (isDestroyed) return@post
         if (pageReady) web.evaluateJavascript(code, null) else if (early.size < 50) early.add(code)
+    }
+
+    private fun pickTree(path: String) {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(access.pickIntent(path), REQ_TREE)
+        } catch (e: Exception) {
+            pendingRename = null
+            toast("Couldn't open the folder picker")
+        }
+    }
+
+    /** Renames the folder, then moves the music folders and playlists that point into it along. */
+    /** A folder's or song's file path. */
+    private fun pathOf(id: String): String? = when {
+        MediaIds.isFolder(id) -> MediaIds.uriOf(id)?.takeIf { it.startsWith("/") }
+        MediaIds.isTrack(id) -> library.files(id, 1).firstOrNull()?.path
+        else -> null
+    }
+
+    private fun applyRename(id: String, name: String) {
+        val from = pathOf(id) ?: return
+        tags.execute {
+            val to = try { access.rename(from, name) } catch (e: Exception) {
+                android.util.Log.w("MusicPlayer", "Couldn't rename $from", e)
+                toast("Couldn't rename the folder")
+                return@execute
+            }
+            library.moveFolder(from, to)
+            playlists.movePaths(from, to)
+            Library.clearCache()
+            android.media.MediaScannerConnection.scanFile(this, arrayOf(to, from), null, null)
+            if (MediaIds.isTrack(id)) { js("window.onTagsChanged && onTagsChanged()"); return@execute }
+            js("window.onFolderRenamed && onFolderRenamed(${JSONObject.quote(id)}, ${JSONObject.quote(MediaIds.folder(to))}, ${JSONObject.quote(to.substringAfterLast('/'))})")
+        }
     }
 
     private fun toast(message: String) = js("window.onToast && onToast(${JSONObject.quote(message)})")
@@ -470,6 +520,8 @@ class MainActivity : Activity() {
             if (path.length > MediaIds.MAX_LENGTH || !library.index().hasMusic(path)) return
             library.setFolder(path, replace)
             js("window.onFolders && onFolders()")
+            // Write access too, asked once, so folders inside can be renamed.
+            if (!access.covers(path)) main.post { pickTree(path) }
         }
 
         @JavascriptInterface fun removeFolder(path: String) {
@@ -706,6 +758,35 @@ class MainActivity : Activity() {
                     pendingDelete = null
                     toast("Couldn't ask to delete the file")
                 }
+            }
+        }
+
+        /** Renames a folder on the device, asking for access to the folder above it first if needed. */
+        @JavascriptInterface fun renameFolder(id: String, name: String) {
+            val path = MediaIds.uriOf(id)?.takeIf { MediaIds.isFolder(id) && it.startsWith("/") } ?: return
+            if (!FolderAccess.validName(name)) { toast("That name can't be used for a folder"); return }
+            if (name.trim() == path.substringAfterLast('/')) return
+            if (access.canRename(path)) { applyRename(id, name); return }
+            main.post {
+                pendingRename = id to name
+                pickTree(path.substringBeforeLast('/'))
+            }
+        }
+
+        /** Renames a song's file, keeping its extension; asks for access to its folder first if needed. */
+        @JavascriptInterface fun renameFile(id: String, name: String) {
+            if (!MediaIds.isTrack(id)) return
+            if (tags.busy) { toast("Wait for the tags to finish saving"); return }
+            val path = pathOf(id) ?: return
+            val ext = path.substringAfterLast('/').substringAfterLast('.', "")
+            val base = name.trim().let { if (ext.isNotEmpty() && it.endsWith(".$ext", true)) it.dropLast(ext.length + 1) else it }
+            val full = if (ext.isEmpty()) base else "$base.$ext"
+            if (base.isEmpty() || !FolderAccess.validName(full)) { toast("That name can't be used for a file"); return }
+            if (full == path.substringAfterLast('/')) return
+            if (access.canRename(path)) { applyRename(id, full); return }
+            main.post {
+                pendingRename = id to full
+                pickTree(path.substringBeforeLast('/'))
             }
         }
 

@@ -30,9 +30,7 @@ class TagEditor(private val ctx: Context) {
             "title" to FieldKey.TITLE,
             "artist" to FieldKey.ARTIST,
             "album" to FieldKey.ALBUM,
-            "albumArtist" to FieldKey.ALBUM_ARTIST,
-            "year" to FieldKey.YEAR,
-            "genre" to FieldKey.GENRE
+            "year" to FieldKey.YEAR
         )
 
         init {

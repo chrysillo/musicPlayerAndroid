@@ -23,6 +23,8 @@ class Library(context: Context) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     companion object {
+        // Songs per folder checked for a picture before moving on.
+        private const val PER_FOLDER = 5
         private const val PREFS = "library"
         private const val FOLDERS = "folders"
         private const val SEARCH_RESULTS = 500
@@ -162,6 +164,12 @@ class Library(context: Context) {
         prefs.edit().putString(FOLDERS, list.joinToString("\n")).apply()
     }
 
+    /** Points the music folders at or inside [from] to their place under [to], after a rename. */
+    fun moveFolder(from: String, to: String) {
+        val saved = (prefs.getString(FOLDERS, null) ?: "").split('\n').filter { it.startsWith("/") }
+        prefs.edit().putString(FOLDERS, saved.map { FolderAccess.moved(it, from, to) }.joinToString("\n")).apply()
+    }
+
     fun removeFolder(path: String) {
         prefs.edit().putString(FOLDERS, folders().filter { it != path }.joinToString("\n")).apply()
     }
@@ -253,9 +261,9 @@ class Library(context: Context) {
     fun countBelow(dir: String): Int = index().countBelow(dir)
 
     /**
-     * Tracks to take artwork from, in order: the track itself, or for a folder the first track of
-     * each folder in or below it (up to [max]), so one subfolder without a picture doesn't leave
-     * the whole folder without one.
+     * Tracks to take artwork from, in order: the track itself, or for a folder the first few tracks
+     * of each folder in or below it (up to [max]), so a song or subfolder without a picture doesn't
+     * leave the whole folder without one.
      */
     fun artworkTracks(id: String, max: Int = 24): List<Uri> {
         val idx = index()
@@ -264,7 +272,7 @@ class Library(context: Context) {
         val out = ArrayList<Uri>()
         fun walk(d: String, depth: Int) {
             if (out.size >= max || depth > 8) return
-            idx.tracks(d).firstOrNull()?.let { out += contentUri(it.id) }
+            idx.tracks(d).take(PER_FOLDER).forEach { if (out.size < max) out += contentUri(it.id) }
             for (sub in idx.subfolders(d)) { if (out.size >= max) return; walk(sub, depth + 1) }
         }
         walk(dir, 0)

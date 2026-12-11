@@ -153,6 +153,19 @@
     load();
   };
 
+  // From native: tags were saved. The open folder is shown again where it was, with the new tags.
+  window.onTagsChanged = function () {
+    if (searching) { const q = $('lib-q').value.trim(); if (q) Android.search(q); } else load();
+  };
+
+  // From native: a folder was renamed. The open folders inside it follow, and the list is shown again.
+  window.onFolderRenamed = function (from, to, name) {
+    path.forEach((p) => {
+      if (p.id === from) { p.id = to; p.name = name; } else if (p.id.startsWith(from + '/')) p.id = to + p.id.slice(from.length);
+    });
+    if (searching) { const q = $('lib-q').value.trim(); if (q) Android.search(q); } else load();
+  };
+
   // A folder: its artwork, its name and an add-to-queue button; tapping goes in. Hold it for more.
   // No labels, badges or counts saying it's a folder. onOpen: what tapping does (browsing by default).
   function folderRow(it, onOpen) {
@@ -166,13 +179,21 @@
       { label: 'Play next', icon: 'playnext', run: () => Android.playNext(it.id) },
       { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(it.id) },
       { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, it.name) },
-      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) }
+      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
+      { label: 'Rename folder', icon: 'edit', run: () => R.ui.ask('Rename folder', it.name, 'Rename', (name) => Android.renameFolder(it.id, name)) }
     ]);
     // Adds the whole folder to the queue in one tap, as Android Auto offers beside each folder.
     li.appendChild(iconButton('addq', 'Add ' + it.name + ' to queue', () => Android.enqueue(it.id)));
     onHold(li, menu);
     li.addEventListener('click', onOpen || (() => open(it.id, it.name)));
     return li;
+  }
+
+  // Asks for a song's new file name; the extension stays as it is.
+  function renameFile(it) {
+    let name = '';
+    try { name = (JSON.parse(Android.tagsOf(it.id)).file || '').replace(/\.[^.]+$/, ''); } catch (e) { /* asked blank */ }
+    R.ui.ask('Rename file', name || it.name, 'Rename', (n) => Android.renameFile(it.id, n));
   }
 
   // folderId: the folder it plays from when tapped (the open one, unless it's a search result).
@@ -188,6 +209,7 @@
       { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(it.id) },
       { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, it.name) },
       { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
+      { label: 'Rename file', icon: 'edit', run: () => renameFile(it) },
       { label: 'Delete file', icon: 'trash', danger: true, run: () => R.tags.remove({ id: it.id, name: it.name }) }
     ]);
     li.appendChild(iconButton('addq', 'Add ' + it.name + ' to queue', () => Android.enqueue(it.id)));
