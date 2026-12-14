@@ -48,7 +48,6 @@
     closeTop();
     const fromTop = lastMore && lastMore.id !== 'np-more' && lastMore.getBoundingClientRect().top < innerHeight / 2;
     lastMore = null;
-    const scrim = el('div', 'scrim' + (fromTop ? ' top' : ''));
     const box = el('div', 'sheet');
     if (title) box.appendChild(el('p', 'sheet-title', title));
     items.forEach((it) => {
@@ -58,6 +57,18 @@
       b.addEventListener('click', () => { closeTop(); it.run(); });
       box.appendChild(b);
     });
+    present(box, fromTop, null, 'scrim' + (fromTop ? ' top' : ''));
+  }
+
+  // A sheet of its own content (the tag lookup), from the bottom: swiping it down anywhere but on
+  // what matches [scrolls] (its own scrolling list), a tap outside or Back puts it away, and then [onClose] runs.
+  function panel(box, scrolls, onClose) {
+    closeTop();
+    present(box, false, scrolls, 'scrim', onClose);
+  }
+
+  function present(box, fromTop, scrolls, cls, onClose) {
+    const scrim = el('div', cls);
     scrim.appendChild(box);
     scrim.addEventListener('click', (e) => { if (e.target === scrim) closeTop(); });
     document.body.appendChild(scrim);
@@ -72,10 +83,13 @@
     slide(out * box.offsetHeight, 0);
     box.getBoundingClientRect();
     slide(0, 120);
-    closer = () => { slide(out * box.offsetHeight, 100); setTimeout(() => scrim.remove(), 100); };
+    closer = () => { slide(out * box.offsetHeight, 100); setTimeout(() => scrim.remove(), 100); if (onClose) onClose(); };
     // Swiping it towards its edge puts it away; let go short of a third and it springs back.
     let drag = null;
-    box.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, id: e.pointerId, d: 0, on: false }; });
+    box.addEventListener('pointerdown', (e) => {
+      if (scrolls && e.target.closest && e.target.closest(scrolls)) return;
+      drag = { y: e.clientY, id: e.pointerId, d: 0, on: false };
+    });
     box.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const d = (e.clientY - drag.y) * out;
@@ -93,7 +107,8 @@
       const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
       box.addEventListener('click', eat, true);
       setTimeout(() => box.removeEventListener('click', eat, true), 0);
-      if (d > box.offsetHeight / 3) closeTop(); else slide(0, 120);
+      // A third of the way, or 200px for a tall one.
+      if (d > Math.min(box.offsetHeight / 3, 200)) closeTop(); else slide(0, 120);
     };
     box.addEventListener('pointerup', end);
     box.addEventListener('pointercancel', end);
@@ -276,5 +291,5 @@
   }
   function artChanged() { artVersion++; }
 
-  R.ui = { $, el, icon, iconButton, sheet, closeTop, snack, show, onHold, alert, confirm, ask, art, artUrl, artChanged, screen: () => current };
+  R.ui = { $, el, icon, iconButton, sheet, panel, closeTop, snack, show, onHold, alert, confirm, ask, art, artUrl, artChanged, screen: () => current };
 })(window.R = window.R || {});

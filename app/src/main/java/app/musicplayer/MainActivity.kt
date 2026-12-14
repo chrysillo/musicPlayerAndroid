@@ -335,6 +335,7 @@ class MainActivity : Activity() {
     }
 
     private val online by lazy { OnlineArt(this) }
+    private val onlineTags by lazy { OnlineTags(online) }
 
     // Messages for the page sent before it finished loading; sent once it calls ready(). Main thread only.
     private val early = ArrayList<String>()
@@ -757,17 +758,35 @@ class MainActivity : Activity() {
         /** Whether covers can be looked up online now: only on Wi-Fi. */
         @JavascriptInterface fun onWifi(): Boolean = online.onWifi()
 
-        /** Looks up covers online; answers onArtResults(list) or onArtResults(null, message). */
-        @JavascriptInterface fun findArtwork(artist: String, album: String, title: String) {
+        /** Genre options for the editor: answers onGenreOptions(list), read off the main thread. */
+        @JavascriptInterface fun genreOptions(id: String) {
+            if (!MediaIds.isValid(id)) return
             tags.execute {
-                val result = try {
-                    if (!online.onWifi()) null to "Connect to Wi-Fi to look up covers"
-                    else online.search(artist.take(200), album.take(200), title.take(200)) to null
+                val list = try { tags.genres(id, library.files(id, MAX_EDIT)) } catch (e: Exception) { org.json.JSONArray() }
+                js("window.onGenreOptions && onGenreOptions(${JSONObject.quote(id)}, $list)")
+            }
+        }
+
+        /**
+         * Looks up a song's tags online (or with [album] true, an album's); answers
+         * onTagResults(list, message), list null when nothing could be asked.
+         */
+        @JavascriptInterface fun lookupTags(artist: String, title: String, albumName: String, album: Boolean) {
+            tags.execute {
+                val (list, message) = try {
+                    if (!online.onWifi()) null to "Connect to Wi-Fi to look up tags"
+                    else {
+                        val r = onlineTags.search(artist.take(200), title.take(200), albumName.take(200), album)
+                        val arr = org.json.JSONArray()
+                        r.matches.forEach { arr.put(it.json()) }
+                        // A source that didn't answer only matters when nothing was found.
+                        arr to if (r.matches.isNotEmpty() || r.failed.isEmpty()) "" else r.failed.joinToString(" and ") + " didn't answer. Try again in a minute."
+                    }
                 } catch (e: Exception) {
-                    android.util.Log.w("MusicPlayer", "Cover search failed", e)
-                    null to "The cover sites aren't answering right now. Try again in a minute."
+                    android.util.Log.w("MusicPlayer", "Tag lookup failed", e)
+                    null to "iTunes and MusicBrainz aren't answering right now. Try again in a minute."
                 }
-                js("window.onArtResults && onArtResults(${result.first ?: "null"}, ${JSONObject.quote(result.second ?: "")})")
+                js("window.onTagResults && onTagResults(${list ?: "null"}, ${JSONObject.quote(message)})")
             }
         }
 

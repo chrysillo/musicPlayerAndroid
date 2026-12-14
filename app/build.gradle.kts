@@ -31,6 +31,7 @@ dependencies {
     // Reading and writing tags and embedded artwork in MP3, FLAC and M4A files (LGPL).
     implementation("net.jthink:jaudiotagger:3.0.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 /**

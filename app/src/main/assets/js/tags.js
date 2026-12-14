@@ -2,10 +2,11 @@
 (function (R) {
   const { $, el } = R.ui;
   const LABELS = {
-    title: 'Title', artist: 'Artist', album: 'Album', year: 'Year'
+    title: 'Title', artist: 'Artist', album: 'Album', year: 'Year', genre: 'Genre'
   };
   // For a folder, the fields that make sense for every song in it.
-  const FOLDER_FIELDS = ['artist', 'album', 'year'];
+  const FOLDER_FIELDS = ['artist', 'album', 'year', 'genre'];
+  const NUMERIC = ['year'];
 
   let target = null; // { id, name }
   let info = null;   // what tagsOf() answered
@@ -32,7 +33,7 @@
     const save = $('tg-save');
     save.disabled = on;
     save.textContent = on ? 'Saving…' : 'Save';
-    ['tg-pick', 'tg-online', 'tg-remove'].forEach((id) => { $(id).disabled = on; });
+    ['tg-pick', 'tg-remove', 'tg-lookup', 'tg-art-undo'].forEach((id) => { $(id).disabled = on; });
     document.querySelectorAll('#tg-form input, #tg-form button').forEach((e) => {
       if (e.tagName === 'INPUT') e.readOnly = on; else e.disabled = on;
     });
@@ -43,7 +44,7 @@
   // Save waits for a picture still loading, so the cover the user chose is the one written.
   function setLoading(on) {
     loadingArt = on;
-    $('tg-online').disabled = on || saving;
+    $('tg-lookup').disabled = on || saving;
     $('tg-pick').disabled = on || saving;
     showLoading();
   }
@@ -79,14 +80,41 @@
       input.name = k;
       input.value = (info.fields && info.fields[k]) || '';
       input.defaultValue = input.value;
-      if (k === 'year') input.inputMode = 'numeric';
+      if (NUMERIC.includes(k)) input.inputMode = 'numeric';
       input.enterKeyHint = 'done';
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+      input.addEventListener('input', () => markChanged(input));
       if (folder) input.placeholder = '—';
-      label.appendChild(input);
+      if (k === 'genre') {
+        // An editable dropdown: type any genre, or open the list of suggestions.
+        const wrap = el('span', 'tg-combo');
+        wrap.appendChild(input);
+        const arrow = el('button', 'icon tg-arrow');
+        arrow.type = 'button';
+        arrow.setAttribute('aria-label', 'Genre suggestions');
+        arrow.appendChild(R.ui.icon('down'));
+        arrow.addEventListener('pointerdown', (e) => e.preventDefault());
+        arrow.addEventListener('click', () => { if (saving) return; if (ddOpen()) closeDd(); else { input.focus(); openDd(true); } });
+        wrap.appendChild(arrow);
+        const dd = el('div', 'tg-dd');
+        dd.id = 'tg-dd';
+        dd.hidden = true;
+        wrap.appendChild(dd);
+        label.appendChild(wrap);
+        input.addEventListener('focus', () => openDd(true));
+        input.addEventListener('input', () => openDd(false));
+        input.addEventListener('blur', closeDd);
+      } else {
+        label.appendChild(input);
+      }
       form.appendChild(label);
     });
+    genreBase = [];
+    genreOnline = [];
+    closeDd();
+    if (typeof Android.genreOptions === 'function') Android.genreOptions(it.id);
     setArt(R.ui.artUrl(it.id));
+    hideArtUndo();
     loadingArt = false;
     setSaving(false);
     setLoading(false);
@@ -114,87 +142,241 @@
   // From native: the chosen picture, as a data URL for the preview; null if it couldn't be had.
   window.onArtPicked = function (preview) {
     if (saving) return;
-    delete $('tg-online').dataset.loading;
     setLoading(false);
-    if (!preview) return;
+    if (!preview) { artBefore = null; return; }
     art = 'new';
     setArt(preview);
+    if (artBefore) showArtUndo();
   };
+
+  // ---- Genre suggestions: what the other songs here have, the library's own spellings, and online picks ----
+
+  const gkey = (g) => g.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  let genreBase = [];   // from native: the genres of the other songs in the folder
+  let genreOnline = []; // genres of the matches picked online, newest first
+
+  window.onGenreOptions = function (id, list) {
+    if (!target || target.id !== id) return;
+    genreBase = list || [];
+    if (ddOpen()) openDd(true);
+  };
+
+  // The song's current genre, then those from lookups, then the folder's; each once.
+  function genreOptions() {
+    const cur = document.querySelector('#tg-form input[name="genre"]');
+    const seen = {};
+    return [cur ? cur.defaultValue.trim() : ''].concat(genreOnline, genreBase).filter((g) => {
+      const k = gkey(g || '');
+      if (!k || seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+  }
+
+  const ddOpen = () => { const d = $('tg-dd'); return d && !d.hidden; };
+
+  function closeDd() {
+    const d = $('tg-dd');
+    if (!d || d.hidden) return;
+    d.classList.remove('open');
+    d.parentNode.classList.remove('dd');
+    setTimeout(() => { if (!d.classList.contains('open')) d.hidden = true; }, 120);
+  }
+
+  // all: every suggestion (opened from the arrow or on focus); otherwise those containing what's typed.
+  function openDd(all) {
+    const d = $('tg-dd');
+    if (!d || saving) return;
+    const typed = gkey(field('genre'));
+    const list = genreOptions().filter((g) => all || !typed || gkey(g).includes(typed));
+    d.textContent = '';
+    list.forEach((g) => {
+      const row = el('button', 'tg-opt' + (gkey(g) === typed ? ' on' : ''), g);
+      row.type = 'button';
+      // Keeps the field focused, so picking doesn't first close the list.
+      row.addEventListener('pointerdown', (e) => e.preventDefault());
+      row.addEventListener('click', () => { setField('genre', g); closeDd(); });
+      d.appendChild(row);
+    });
+    if (!list.length) { closeDd(); return; }
+    d.hidden = false;
+    d.parentNode.classList.add('dd');
+    requestAnimationFrame(() => d.classList.add('open'));
+  }
+
+  // Sets a field (from a lookup or a genre picked) and flashes it.
+  function setField(k, v) {
+    const input = document.querySelector('#tg-form input[name="' + k + '"]');
+    if (!input || input.value === v) return false;
+    input.value = v;
+    const label = input.closest('label');
+    label.classList.remove('flash');
+    void label.offsetWidth; // restarts the highlight
+    label.classList.add('flash');
+    markChanged(input);
+    return true;
+  }
+
+  // A field that differs from what it was when the editor opened gets, beside its name, an undo
+  // showing that value; back to it, by undo or by typing, and the undo goes.
+  function markChanged(input) {
+    const label = input.closest('label');
+    const was = input.defaultValue;
+    let b = label.querySelector('.tg-was');
+    const changed = input.value !== was;
+    label.classList.toggle('changed', changed);
+    if (!changed) { if (b) b.remove(); label.classList.remove('flash'); return; }
+    if (b) return;
+    b = el('button', 'tg-was');
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Undo');
+    b.appendChild(R.ui.icon('refresh'));
+    b.appendChild(was ? el('s', null, was) : el('span', null, 'empty'));
+    b.addEventListener('pointerdown', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (saving) return;
+      input.value = was;
+      markChanged(input);
+    });
+    label.insertBefore(b, label.children[1]);
+  }
+
+
+  // ---- Tags online (Wi-Fi only): the matches from iTunes and MusicBrainz; picking one fills the form ----
+
+  let lookup = null;  // the open lookup panel's parts
+  let searches = 0;   // searches asked of native and not answered yet
+
+  function openLookup() {
+    if (saving || loadingArt) return;
+    if (!Android.onWifi()) { R.ui.snack('Connect to Wi-Fi to look up tags'); return; }
+    const folder = info.folder;
+    const g = info.guess || {};
+    const title = field('title');
+    const box = el('div', 'sheet lk');
+    const head = el('div', 'lk-head');
+    head.appendChild(el('p', 'lk-title', 'Look up'));
+    const q = el('form', 'lk-q');
+    q.autocomplete = 'off';
+    const input = (name, value, placeholder) => {
+      const i = document.createElement('input');
+      i.name = name; i.value = value; i.placeholder = placeholder; i.enterKeyHint = 'search';
+      q.appendChild(i);
+      return i;
+    };
+    const qa = input('artist', field('artist') || g.artist || '', 'Artist');
+    const qt = folder
+      ? input('album', field('album') || target.name, 'Album')
+      : input('title', title && !/^track\s*\d+$/i.test(title) ? title : (g.title || title), 'Title');
+    const go = el('button', 'icon');
+    go.setAttribute('aria-label', 'Search');
+    go.appendChild(R.ui.icon('search'));
+    q.appendChild(go);
+    head.appendChild(q);
+    box.appendChild(head);
+    const status = el('p', 'muted lk-status');
+    const list = el('div', 'lk-list');
+    box.appendChild(status);
+    box.appendChild(list);
+    lookup = { status, list, folder };
+    const search = () => {
+      const artist = qa.value.trim();
+      const name = qt.value.trim();
+      if (!artist && !name) { status.textContent = ''; list.textContent = ''; return; }
+      status.textContent = 'Searching…';
+      list.classList.add('stale');
+      searches++;
+      Android.lookupTags(artist, folder ? '' : name, folder ? name : field('album'), folder);
+    };
+    q.addEventListener('submit', (e) => { e.preventDefault(); document.activeElement && document.activeElement.blur(); search(); });
+    R.ui.panel(box, '.lk-list', () => { lookup = null; });
+    search();
+  }
+
+  window.onTagResults = function (results, message) {
+    if (searches > 0) searches--;
+    if (!lookup || searches > 0) return;
+    const { status, list, folder } = lookup;
+    list.textContent = '';
+    list.classList.remove('stale');
+    if (!results) { status.textContent = message; return; }
+    status.textContent = results.length ? '' : message || 'Nothing found. Try fewer words.';
+    results.forEach((r) => {
+      const card = el('button', 'lk-card');
+      card.type = 'button';
+      const th = el('span', 'lk-thumb');
+      th.appendChild(R.ui.icon('note'));
+      if (r.thumb) {
+        const img = new Image();
+        img.alt = '';
+        img.onload = () => th.classList.add('has');
+        img.src = r.thumb;
+        th.appendChild(img);
+      }
+      card.appendChild(th);
+      card.appendChild(el('b', null, folder ? r.album : r.title));
+      card.appendChild(el('small', 'muted', r.artist));
+      const bits = folder ? [r.year, r.genre] : [r.album, r.year, r.genre];
+      card.appendChild(el('small', 'muted', bits.filter(Boolean).join(' · ')));
+      card.appendChild(el('small', 'muted lk-src', r.source));
+      card.addEventListener('click', () => { R.ui.closeTop(); use(r); });
+      list.appendChild(card);
+    });
+  };
+
+  // Fills the form from a match: a song takes every tag the match has; a folder only fills what's
+  // empty, so a picked album never overwrites what its songs already agree on. Nothing is saved yet.
+  function use(r) {
+    const folder = info.folder;
+    const keys = folder ? FOLDER_FIELDS : Object.keys(LABELS);
+    let n = 0;
+    keys.forEach((k) => {
+      const v = (r[k] || '').trim();
+      if (!v || (folder && field(k))) return;
+      if (setField(k, v)) n++;
+    });
+    if (r.genre) {
+      genreOnline = [r.genre].concat(genreOnline.filter((g) => gkey(g) !== gkey(r.genre)));
+    }
+    if (r.cover) {
+      // The cover before the first one taken from a match, for its undo.
+      if ($('tg-art-undo').hidden) artBefore = { mode: art, src: $('tg-art').classList.contains('has') ? $('tg-art-img').src : null };
+      loadOnline(r.cover);
+    } else if (!n) R.ui.snack('Already matches');
+  }
 
   // ---- Covers online (Wi-Fi only) ----
 
   const field = (k) => { const i = document.querySelector('#tg-form input[name="' + k + '"]'); return i ? i.value.trim() : ''; };
-  let chosen = null;
+  // ---- Undo for a cover taken from a match: back to the one before ----
 
-  function findOnline() {
-    if (saving) return;
-    if (!Android.onWifi()) { R.ui.snack('Connect to Wi-Fi to look up covers'); return; }
-    const artist = field('artist');
-    // A folder without a shared album is usually named after it.
-    const album = field('album') || (info.folder ? target.name : '');
-    const title = info.folder ? '' : field('title');
-    $('cv-grid').textContent = '';
-    $('cv-preview').hidden = true;
-    $('cv-status').textContent = 'Searching for ' + [artist, album || title].filter(Boolean).join(' – ') + '…';
-    $('covers').hidden = false;
-    Android.findArtwork(artist, album, title);
+  let artBefore = null; // { mode, src }
+
+  function showArtUndo() {
+    const b = $('tg-art-undo');
+    const th = $('tg-art-was');
+    th.textContent = '';
+    if (artBefore.src) { const img = new Image(); img.alt = ''; img.src = artBefore.src; th.appendChild(img); }
+    else th.appendChild(el('s', null, 'none'));
+    b.hidden = false;
   }
 
-  window.onArtResults = function (list, message) {
-    if ($('covers').hidden) return;
-    const grid = $('cv-grid');
-    grid.textContent = '';
-    if (!list) { $('cv-status').textContent = message; return; }
-    // Albums with no cover stay, marked, so "found but no artwork" reads differently from "found nothing".
-    let pending = list.length;
-    let covers = 0;
-    const settle = () => {
-      if (--pending > 0) return;
-      $('cv-status').textContent = covers
-        ? 'Tap a cover to see it larger.'
-        : 'Found ' + list.length + (list.length === 1 ? ' album' : ' albums') + ', but none has a cover.';
-    };
-    list.forEach((r) => {
-      const card = el('button', 'cv-card');
-      const img = new Image();
-      img.alt = '';
-      img.src = r.thumb;
-      img.onload = () => { covers++; card.addEventListener('click', () => preview(r)); settle(); };
-      img.onerror = () => {
-        card.disabled = true;
-        card.classList.add('none');
-        img.replaceWith(el('span', 'cv-none muted', 'No cover'));
-        settle();
-      };
-      card.appendChild(img);
-      card.appendChild(el('span', 'cv-name', r.title));
-      card.appendChild(el('span', 'cv-sub muted', [r.artist, r.year, r.type, r.source].filter(Boolean).join(' · ')));
-      grid.appendChild(card);
-    });
-    $('cv-status').textContent = list.length ? 'Loading covers…' : 'No albums found. Check the artist and album fields.';
-  };
+  function hideArtUndo() { $('tg-art-undo').hidden = true; artBefore = null; }
 
-  function preview(r) {
-    chosen = r;
-    $('cv-big').src = r.thumb.replace('front-250', 'front-500');
-    $('cv-caption').textContent = [r.artist, r.title, r.year].filter(Boolean).join(' · ');
-    $('cv-preview').hidden = false;
+  // A picture chosen from the phone before can't be had back from native, so that undoes to the file's own.
+  function undoArt() {
+    if (saving || loadingArt || !artBefore) return;
+    const { mode, src } = artBefore;
+    if (mode === 'new') { art = 'keep'; setArt(R.ui.artUrl(target.id)); }
+    else { art = mode; setArt(src); }
+    hideArtUndo();
   }
 
-  function closeCovers() {
-    if ($('covers').hidden) return false;
-    if (!$('cv-preview').hidden) { $('cv-preview').hidden = true; return true; }
-    $('covers').hidden = true;
-    return true;
-  }
-
-  function useChosen() {
-    if (!chosen || saving || loadingArt) return;
-    $('covers').hidden = true;
-    $('cv-preview').hidden = true;
-    $('tg-online').dataset.loading = '1';
+  function loadOnline(id) {
+    if (saving || loadingArt) return;
     setLoading(true);
-    Android.useOnlineArtwork(chosen.id);
+    Android.useOnlineArtwork(id);
   }
 
   // From native: saving a folder, song n of total. Saving keeps going if the screen is left.
@@ -211,12 +393,10 @@
 
   function init() {
     $('tg-save').addEventListener('click', save);
-    $('tg-pick').addEventListener('click', () => { if (saving || loadingArt) return; setLoading(true); Android.pickArtwork(); });
-    $('tg-online').addEventListener('click', findOnline);
-    $('cv-close').addEventListener('click', () => { $('covers').hidden = true; });
-    $('cv-back').addEventListener('click', () => { $('cv-preview').hidden = true; });
-    $('cv-use').addEventListener('click', useChosen);
-    $('tg-remove').addEventListener('click', () => { if (saving) return; art = 'remove'; setArt(null); });
+    $('tg-pick').addEventListener('click', () => { if (saving || loadingArt) return; hideArtUndo(); setLoading(true); Android.pickArtwork(); });
+    $('tg-lookup').addEventListener('click', openLookup);
+    $('tg-art-undo').addEventListener('click', undoArt);
+    $('tg-remove').addEventListener('click', () => { if (saving) return; hideArtUndo(); art = 'remove'; setArt(null); });
     $('tg-form').addEventListener('submit', (e) => { e.preventDefault(); save(); });
   }
 
@@ -228,5 +408,5 @@
       'Delete', () => Android.deleteFile(it.id));
   }
 
-  R.tags = { edit, init, closeCovers, remove };
+  R.tags = { edit, init, remove };
 })(window.R = window.R || {});

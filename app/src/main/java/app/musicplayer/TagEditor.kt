@@ -30,8 +30,12 @@ class TagEditor(private val ctx: Context) {
             "title" to FieldKey.TITLE,
             "artist" to FieldKey.ARTIST,
             "album" to FieldKey.ALBUM,
-            "year" to FieldKey.YEAR
+            "year" to FieldKey.YEAR,
+            "genre" to FieldKey.GENRE
         )
+
+        /** Fields that differ song by song, so a folder edit never sets them. */
+        val PER_SONG = setOf("title")
 
         init {
             Logger.getLogger("org.jaudiotagger").level = Level.OFF

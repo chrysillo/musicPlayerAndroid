@@ -11,17 +11,13 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Finds album covers online, only when asked and only on Wi-Fi: Apple's iTunes search, and
- * MusicBrainz for the albums with the Cover Art Archive for their pictures. Nothing about the user is sent, only the artist, album or
- * title being searched for. Network calls; never on the main thread.
+ * Fetches from the cover and tag sites, only when asked and only on Wi-Fi: covers from iTunes and
+ * the Cover Art Archive, and the requests [OnlineTags] makes. Network calls; never on the main thread.
  */
 class OnlineArt(private val ctx: Context) {
     companion object {
         private const val AGENT = "MusicPlayer/0.1 (Android)"
         private const val MAX_BYTES = 15 * 1024 * 1024
-        private const val RESULTS = 16
-        // Fewer albums than this, and a looser search is tried too.
-        private const val ENOUGH = 6
 
         private const val ITUNES = "it:"
 
@@ -44,88 +40,6 @@ class OnlineArt(private val ctx: Context) {
             (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
     }
 
-    /**
-     * Albums that may have a cover: [{ id, title, artist, year, thumb }]. Searches strictly first,
-     * then more loosely while too few albums are found.
-     */
-    fun search(artist: String, album: String, title: String): JSONArray {
-        // Each source on its own: one failing still leaves the other's albums.
-        val apple = try { itunes(artist, album, title) } catch (e: Exception) { null }
-        val brainz = try { musicBrainz(artist, album, title) } catch (e: Exception) { null }
-        if (apple == null && brainz == null) throw IllegalStateException("No source answered")
-        val out = JSONArray()
-        listOfNotNull(apple, brainz).forEach { a -> for (i in 0 until a.length()) out.put(a.get(i)) }
-        return out
-    }
-
-    /** iTunes albums, which always come with a cover. */
-    private fun itunes(artist: String, album: String, title: String): JSONArray {
-        val words = listOf(artist, album.ifEmpty { title }).filter { it.isNotBlank() }.joinToString(" ")
-        val out = JSONArray()
-        if (words.isBlank()) return out
-        val entity = if (album.isEmpty() && title.isNotEmpty()) "song" else "album"
-        val url = "https://itunes.apple.com/search?media=music&limit=25&entity=$entity&term=" + URLEncoder.encode(words, "UTF-8")
-        val results = JSONObject(String(get(url), Charsets.UTF_8)).optJSONArray("results") ?: return out
-        val seen = HashSet<Long>()
-        for (i in 0 until results.length()) {
-            val r = results.optJSONObject(i) ?: continue
-            val art = r.optString("artworkUrl100")
-            val thumb = itunesArt(art, 250) ?: continue
-            if (!seen.add(r.optLong("collectionId")) || out.length() >= RESULTS) continue
-            out.put(
-                JSONObject().put("id", ITUNES + art).put("title", r.optString("collectionName"))
-                    .put("artist", r.optString("artistName")).put("year", r.optString("releaseDate").take(4))
-                    .put("type", "").put("source", "iTunes").put("thumb", thumb)
-            )
-        }
-        return out
-    }
-
-    private fun musicBrainz(artist: String, album: String, title: String): JSONArray {
-        val out = JSONArray()
-        val seen = HashSet<String>()
-        CoverQuery.attempts(artist, album, title).forEachIndexed { i, (entity, query) ->
-            if (out.length() >= ENOUGH) return out
-            // MusicBrainz allows about one request a second.
-            if (i > 0) Thread.sleep(1100)
-            val url = "https://musicbrainz.org/ws/2/$entity/?fmt=json&limit=25&query=" + URLEncoder.encode(query, "UTF-8")
-            collect(entity, JSONObject(String(getPolitely(url), Charsets.UTF_8)), out, seen)
-        }
-        return out
-    }
-
-    private fun collect(entity: String, json: JSONObject, out: JSONArray, seen: HashSet<String>) {
-        fun add(group: JSONObject?, fallbackArtist: String) {
-            val id = group?.optString("id").orEmpty()
-            if (id.isEmpty() || out.length() >= RESULTS || !seen.add(id)) return
-            out.put(
-                JSONObject().put("id", id).put("title", group?.optString("title").orEmpty())
-                    .put("artist", fallbackArtist)
-                    .put("year", (group?.optString("first-release-date").orEmpty()).take(4))
-                    .put("type", group?.optString("primary-type").orEmpty())
-                    .put("source", "MusicBrainz").put("thumb", thumb(id))
-            )
-        }
-        fun credit(o: JSONObject): String =
-            o.optJSONArray("artist-credit")?.optJSONObject(0)?.optString("name").orEmpty()
-        if (entity == "release-group") {
-            val groups = json.optJSONArray("release-groups") ?: JSONArray()
-            for (i in 0 until groups.length()) groups.optJSONObject(i)?.let { add(it, credit(it)) }
-        } else {
-            val recs = json.optJSONArray("recordings") ?: JSONArray()
-            for (i in 0 until recs.length()) {
-                val rec = recs.optJSONObject(i) ?: continue
-                val releases = rec.optJSONArray("releases") ?: continue
-                for (j in 0 until releases.length()) {
-                    val rel = releases.optJSONObject(j) ?: continue
-                    val group = rel.optJSONObject("release-group") ?: continue
-                    if (!group.has("first-release-date")) group.put("first-release-date", rel.optString("date"))
-                    add(group, credit(rec))
-                }
-            }
-        }
-    }
-
     /** The album's front cover, as large as the archive has up to 1200 px. */
     fun download(groupId: String): ByteArray {
         if (groupId.startsWith(ITUNES)) {
@@ -138,7 +52,7 @@ class OnlineArt(private val ctx: Context) {
     }
 
     /** MusicBrainz answers 503 when asked too often; it's asked again, a little later, a few times. */
-    private fun getPolitely(url: String): ByteArray {
+    internal fun getPolitely(url: String): ByteArray {
         var wait = 1200L
         repeat(3) {
             try { return get(url) } catch (e: Busy) { Thread.sleep(wait); wait *= 2 }
@@ -148,7 +62,7 @@ class OnlineArt(private val ctx: Context) {
 
     private class Busy : Exception()
 
-    private fun get(url: String): ByteArray {
+    internal fun get(url: String): ByteArray {
         var target = URL(url)
         repeat(5) {
             val c = target.openConnection() as HttpURLConnection

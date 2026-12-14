@@ -180,11 +180,14 @@
     <div class="tg-art-wrap">
       <span class="tg-art" id="tg-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="tg-art-img"></span>
       <div class="tg-art-actions">
-        <button class="btn ghost" id="tg-pick" aria-label="Choose picture"><svg><use href="#i-folder"/></svg></button>
-        <button class="btn ghost" id="tg-online" aria-label="Find online"><svg><use href="#i-globe"/></svg></button>
-        <button class="btn soft danger" id="tg-remove" aria-label="Remove picture" hidden><svg><use href="#i-close"/></svg></button>
+        <div class="tg-art-btns">
+          <button class="btn ghost" id="tg-pick" aria-label="Choose picture"><svg><use href="#i-folder"/></svg></button>
+          <button class="btn soft danger" id="tg-remove" aria-label="Remove picture" hidden><svg><use href="#i-close"/></svg></button>
+        </div>
+        <button class="tg-art-undo" id="tg-art-undo" aria-label="Undo cover" hidden><span class="tg-art-was" id="tg-art-was"></span><svg><use href="#i-refresh"/></svg></button>
       </div>
     </div>
+    <button class="btn soft tg-lookup" id="tg-lookup"><svg><use href="#i-search"/></svg>Look up</button>
     <p class="muted pad" id="tg-note"></p>
     <form class="tg-form" id="tg-form" autocomplete="off"></form>
   </div>
@@ -263,24 +266,6 @@
   <button class="tab" data-tab="playing" id="tab-playing" hidden><span class="pill"><svg><use href="#i-play"/></svg></span>Playing</button>
   <button class="tab" data-tab="queue"><span class="pill"><svg><use href="#i-queue"/></svg></span>Queue</button>
 </nav>
-
-<!-- Covers found online: tap one to preview it, then use it or go back -->
-<div class="covers" id="covers" hidden>
-  <header class="bar">
-    <button class="icon" id="cv-close" aria-label="Close"><svg><use href="#i-back"/></svg></button>
-    <h1>Covers online</h1>
-  </header>
-  <p class="muted pad" id="cv-status"></p>
-  <div class="cv-grid" id="cv-grid"></div>
-  <div class="cv-preview" id="cv-preview" hidden>
-    <img alt="" id="cv-big">
-    <p class="cv-caption" id="cv-caption"></p>
-    <div class="cv-actions">
-      <button class="text-btn" id="cv-back">Back</button>
-      <button class="btn" id="cv-use">Use this cover</button>
-    </div>
-  </div>
-</div>
 
 <div class="snack" id="snack" role="status" hidden></div>
 

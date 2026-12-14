@@ -80,11 +80,13 @@ class TagSession(context: Context, private val library: Library, private val js:
                 o.put("readError", true)
             }
             o.put("file", t.fileName)
+            val (artist, title) = OnlineTags.guess(t.path, fields.optString("artist"), fields.optString("title"))
+            o.put("guess", JSONObject().put("artist", artist).put("title", title))
         } else {
             // Each field the songs all share is shown, so a saved year is there next time.
             val read = if (files.size > 60) emptyList() else files.mapNotNull { t -> try { tags.read(t.path).first } catch (e: Exception) { null } }
             if (read.size == files.size) {
-                TagEditor.FIELDS.keys.filter { it != "title" }.forEach { k ->
+                TagEditor.FIELDS.keys.filter { it !in TagEditor.PER_SONG }.forEach { k ->
                     read.map { it[k].orEmpty() }.distinct().singleOrNull()?.takeIf { it.isNotEmpty() }?.let { fields.put(k, it) }
                 }
             } else {
@@ -93,6 +95,13 @@ class TagSession(context: Context, private val library: Library, private val js:
             }
         }
         return o.put("fields", fields)
+    }
+
+    /** The genres of the other songs in [id]'s folder (a song's) or in it (a folder's), most common first. */
+    fun genres(id: String, files: List<LibraryIndex.Track>): org.json.JSONArray {
+        val near = if (MediaIds.isTrack(id)) files.firstOrNull()?.let { t -> library.index().tracks(t.dir) }.orEmpty() else files
+        val found = near.take(40).mapNotNull { t -> try { tags.read(t.path).first["genre"] } catch (e: Exception) { null } }
+        return org.json.JSONArray(Genres.ofFolder(found))
     }
 
     fun loadPicture(uri: Uri) = execute { loadPicture { app.contentResolver.openInputStream(uri) } }
