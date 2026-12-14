@@ -1,21 +1,23 @@
 // Now playing: the full screen (cover full width, a faint glow of it behind, controls, up next), the
-// progress line in Library and Queue, and the tabs.
+// progress line in Library and Queue, the playback bar in Queue, and the tabs.
 (function (R) {
   const { $ } = R.ui;
   let dur = 0;
   let dragging = false;
   let has = false;
   let artId = null;
+  let track = null;
 
-  const artUrl = (id) => 'https://art.invalid/' + encodeURIComponent(id);
+  const artUrl = (id) => R.ui.artUrl(id);
 
   // The cover, fetched again only when the track changes; a track without one gets the fallback
   // picture in the same place, so nothing moves.
-  function setArt(id) {
-    if (id === artId) return;
+  function setArt(id, force) {
+    if (id === artId && !force) return;
     artId = id;
     const show = (ok) => {
       $('np-art').classList.toggle('has', ok);
+      $('mini-art').classList.toggle('has', ok);
       $('np-bg').style.backgroundImage = ok ? 'url("' + artUrl(id) + '")' : '';
       $('s-playing').classList.toggle('has-art', ok);
     };
@@ -25,9 +27,10 @@
     img.onload = () => { if (artId === id) show(true); };
     img.onerror = () => { if (artId === id) show(false); };
     img.src = artUrl(id);
+    $('mini-art-img').src = artUrl(id);
   }
 
-  // The progress line shows only in Library and Queue; the tabs under all but Now playing (which
+  // The progress line shows only in Library and Queue, with the playback bar under it in Queue; the tabs under all but Now playing (which
   // closes with its down arrow, a swipe down or Back), the chooser, the tag editor and the equaliser.
   function layout() {
     const screen = R.ui.screen();
@@ -46,13 +49,20 @@
     const artist = s.artist && s.artist.toLowerCase() !== title.toLowerCase() ? s.artist : '';
     $('np-title').textContent = title;
     $('np-sub').textContent = artist;
+    $('mini-title').textContent = title;
+    $('mini-sub').textContent = artist;
     setArt(s.id);
+    track = s.id ? { id: s.id, name: artist ? artist + ' – ' + title : title } : null;
     $('s-playing').classList.toggle('buffering', s.buffering);
     // Shows the pause button while playback is wanted, so a moment of buffering doesn't flicker it.
     const icon = s.wants ? '#i-pause' : '#i-play';
     $('np-play-icon').setAttribute('href', icon);
     $('np-play').setAttribute('aria-label', s.wants ? 'Pause' : 'Play');
+    $('mini-play-icon').setAttribute('href', icon);
+    $('mini-play').setAttribute('aria-label', s.wants ? 'Pause' : 'Play');
+    $('mini-next').disabled = !s.canNext;
     if (R.queue && R.queue.playing) R.queue.playing(s.wants);
+    if (R.library && R.library.playing) R.library.playing(s.id, s.wants);
     $('np-next').disabled = !s.canNext;
     $('np-shuffle').classList.toggle('on', s.shuffle);
     $('np-shuffle').setAttribute('aria-pressed', String(s.shuffle));
@@ -101,11 +111,57 @@
     box.replaceWith(fresh);
   }
 
-  // The equaliser button carries a dot while a preset other than Original is on.
-  function eqDot() {
-    const preset = R.eq ? R.eq.preset() : 'Original';
-    $('np-eq-dot').hidden = !preset || preset === 'Original';
-    $('np-eq').setAttribute('aria-label', 'Equaliser: ' + (preset || 'Original'));
+  // ---- Sleep timer: counts down in the player, so it carries on with the app closed ----
+
+  function sleepState() {
+    try { return JSON.parse(Android.sleep()); } catch (e) { return { end: 0, finish: false }; }
+  }
+
+  function sleepLeft(st) {
+    if (st.end === -1) return 'Stops after this song';
+    const min = Math.max(1, Math.ceil((st.end - Date.now()) / 60000));
+    return min + ' min left';
+  }
+
+  // A slider from 5 minutes to 2 hours in steps of 5, starting at the last time used.
+  function openSleep() {
+    const st = sleepState();
+    const on = st.end !== 0;
+    const { el } = R.ui;
+    const items = [{ label: 'Start', icon: 'moon', run: () => { localStorage.sleepMin = slider.value; Android.setSleep(+slider.value); } }];
+    if (on) items.push({ label: 'Turn off', icon: 'close', run: () => { Android.setSleep(0); } });
+    R.ui.sheet(on ? 'Sleep timer · ' + sleepLeft(st) : 'Sleep timer', items);
+    const box = document.querySelector('.scrim .sheet');
+    const first = box.querySelector('.sheet-item');
+
+    const pick = el('div', 'sleep-pick');
+    const value = el('b', 'sleep-value');
+    const slider = el('input', 'seek');
+    slider.type = 'range';
+    slider.min = 5;
+    slider.max = 120;
+    slider.step = 5;
+    slider.value = localStorage.sleepMin || 30;
+    slider.setAttribute('aria-label', 'Minutes');
+    const paint = () => {
+      const m = +slider.value;
+      value.textContent = m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+      slider.style.setProperty('--p', ((m - 5) / 115 * 100) + '%');
+    };
+    slider.addEventListener('input', paint);
+    paint();
+    pick.appendChild(value);
+    pick.appendChild(slider);
+    box.insertBefore(pick, first);
+
+    const row = el('label', 'sheet-item sheet-check');
+    const check = el('input');
+    check.type = 'checkbox';
+    check.checked = st.finish;
+    check.addEventListener('change', () => Android.setSleepFinish(check.checked));
+    row.appendChild(check);
+    row.appendChild(el('span', null, 'Play last song till the end'));
+    box.insertBefore(row, first);
   }
 
   // Where Now playing was opened from, so swiping it down goes back there.
@@ -150,10 +206,24 @@
     });
     swipeDown();
     document.addEventListener('screen', layout);
-    document.addEventListener('eq', eqDot);
-    eqDot();
     $('np-close').addEventListener('click', () => R.ui.show(from));
-    $('np-eq').addEventListener('click', () => R.eq.open('playing'));
+    $('np-more').addEventListener('click', () => {
+      if (!track) return;
+      const it = track;
+      const preset = (R.eq && R.eq.preset()) || 'Original';
+      R.ui.sheet(it.name, [
+        { label: R.player.sleepLabel(), icon: 'moon', run: openSleep },
+        { label: preset === 'Original' ? 'Equaliser' : 'Equaliser · ' + preset, icon: 'sliders', run: () => R.eq.open('playing') },
+        { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, it.name) },
+        { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
+        { label: 'Rename file', icon: 'edit', run: () => R.library.renameFile(it) },
+        { label: 'File details', icon: 'info', run: () => R.library.fileDetails(it) },
+        { label: 'Delete file', icon: 'close', danger: true, run: () => R.tags.remove({ id: it.id, name: it.name }) }
+      ]);
+    });
+    $('mini-row').addEventListener('click', (e) => { if (!e.target.closest('button')) R.ui.show('playing'); });
+    $('mini-play').addEventListener('click', () => Android.toggle());
+    $('mini-next').addEventListener('click', () => Android.next());
     $('np-upnext').addEventListener('click', () => R.ui.show('queue'));
     $('np-play').addEventListener('click', () => Android.toggle());
     $('np-next').addEventListener('click', () => Android.next());
@@ -172,5 +242,8 @@
     });
   }
 
-  R.player = { init, upNext, from: () => from };
+  // After tags were saved: the cover shown is fetched again.
+  function refreshArt() { if (artId) setArt(artId, true); }
+
+  R.player = { init, refreshArt, upNext, from: () => from, openSleep, sleepLabel: () => { const st = sleepState(); return st.end !== 0 ? 'Sleep timer · ' + sleepLeft(st) : 'Sleep timer'; } };
 })(window.R = window.R || {});

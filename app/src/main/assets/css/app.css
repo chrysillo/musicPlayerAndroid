@@ -33,9 +33,18 @@ svg .fill, .fill { fill: currentColor; stroke: none; }
 .bar.big { padding-top: 16px; }
 .bar.big h1 { font-size: 30px; }
 #s-queue .bar h1 { flex: none; }
+.q-title { display: flex; align-items: center; }
+.q-title svg { width: 28px; height: 28px; }
+#q-list.filtering .grip { display: none; }
 .q-sub { flex: 1; min-width: 0; margin-left: 12px; padding-top: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-bar input { flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 10px 14px; border-radius: var(--btn); border: 1px solid var(--line); background: var(--surf); color: var(--txt); outline: none; }
 .search-bar input:focus { border-color: var(--acc); }
+.search-field { position: relative; flex: 1; min-width: 0; display: flex; margin-right: 12px; }
+.search-field input { padding-right: 52px; }
+.search-field .clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; }
+.search-field .clear svg { width: 28px; height: 28px; padding: 7px; border-radius: 50%; background: var(--surf2); color: var(--txt); stroke-width: 2.4; }
+.search-field .clear:active svg { background: var(--line); }
+.search-bar input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
 .body { flex: 1; overflow-y: auto; padding: 0 0 24px; }
 .icon { position: relative; width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
 .icon:active { background: var(--surf2); }
@@ -108,7 +117,7 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .card .row .name { font-size: 16px; font-weight: 600; }
 
 /* Theme picker: a swatch per theme (its background, accent and second accent), then dark or light. */
-.swatches { display: flex; justify-content: space-between; padding: 4px 12px 0; }
+.swatches { display: flex; justify-content: space-between; padding: 16px 12px 0; }
 .swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 56px; font-size: 11px; line-height: 1.2; text-align: center; color: var(--muted); font-weight: 500; }
 .swatch .chip-c { position: relative; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
 .swatch .chip-c i { position: absolute; }
@@ -116,12 +125,13 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .swatch .chip-c .b { left: 7px; bottom: 9px; width: 10px; height: 10px; border-radius: 5px; }
 .swatch.on { color: var(--txt); font-weight: 700; }
 .swatch.on .chip-c { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--acct); }
-.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 16px 16px 0; padding: 4px; border-radius: calc(var(--btn) + 4px); background: var(--surf); }
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 4px 16px 0; padding: 4px; border-radius: calc(var(--btn) + 4px); background: var(--surf); }
 .seg button { height: 40px; border-radius: var(--btn); font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); }
 .seg button svg { width: 18px; height: 18px; }
 .seg button.on { background: var(--acc); color: var(--ink); }
 
 /* Now playing: the cover full width, the header over it; the cover's colours glow faintly behind everything. */
+#s-queue { position: relative; z-index: 4; background: var(--bg); }
 #s-playing { position: relative; overflow: hidden; touch-action: none; z-index: 1; background: var(--bg); }
 #s-playing > * { position: relative; }
 #s-playing .np-bg { position: absolute; inset: -120px; background: center / cover no-repeat; filter: blur(90px) saturate(1.3); opacity: 0; }
@@ -135,13 +145,17 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .np-art.has img { opacity: 1; }
 .np-art .fallback { width: 30%; height: 30%; stroke-width: 1.5; }
 .np-top::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto 0; height: 110px; background: linear-gradient(180deg, rgba(0,0,0,.5), transparent); pointer-events: none; }
-.np-head { position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; align-items: center; padding: 14px 4px; color: #fff; }
+.np-head { position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; padding: 14px 4px; color: #fff; }
 .np-head .icon:active { background: rgba(255,255,255,.15); }
 .np-head #np-close svg { width: 26px; height: 26px; stroke-width: 2.3; }
-.np-chip-wrap { flex: 1; display: flex; justify-content: center; min-width: 0; }
+.np-chip-wrap { position: absolute; left: 56px; right: 56px; top: 14px; height: 48px; display: flex; align-items: center; justify-content: center; min-width: 0; pointer-events: none; }
+.np-chip-wrap .np-chip { pointer-events: auto; }
+.np-side { margin-left: auto; display: flex; flex-direction: column; }
+.np-top::after { content: ''; position: absolute; z-index: 1; right: 0; bottom: 0; width: 140px; height: 110px; background: radial-gradient(circle at 100% 100%, rgba(0,0,0,.45), transparent 70%); pointer-events: none; }
+.np-more { position: absolute; z-index: 2; right: 4px; bottom: 8px; color: #fff; }
+.np-more:active { background: rgba(255,255,255,.15); }
 .np-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; max-width: 100%; padding: 0 13px 0 10px; border-radius: 16px; background: rgba(0,0,0,.42); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-chip svg { width: 16px; height: 16px; stroke-width: 2; }
-.np-head .dot { position: absolute; right: 9px; top: 9px; width: 8px; height: 8px; border-radius: 4px; background: var(--acc); box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
 .np-main { flex: none; display: flex; flex-direction: column; padding: 20px 24px 0; }
 .np-title { font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
 .np-sub { font-size: 16px; color: var(--muted); margin-top: 6px; }
@@ -174,10 +188,23 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .mini { background: var(--surf); }
 .mini-progress { height: 3px; background: var(--line); }
 .mini-progress div { height: 100%; width: 0; background: var(--prog); }
+.mini-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px; cursor: pointer; }
+.mini-row[hidden] { display: none; }
+.mini-art { position: relative; flex: none; width: 44px; height: 44px; border-radius: var(--art); overflow: hidden; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--acc), var(--surf2)); color: rgba(255,255,255,.85); }
+.mini-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; }
+.mini-art.has img { opacity: 1; }
+.mini-art .fallback { width: 22px; height: 22px; }
+.mini-text { flex: 1; min-width: 0; }
+.mini-title, .mini-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-title { font-weight: 600; font-size: 15px; }
+.mini-sub { font-size: 13px; }
+.mini .icon { width: 44px; height: 44px; }
+.mini #mini-play { width: 60px; height: 60px; }
+.mini #mini-play svg { width: 44px; height: 44px; }
 
 /* Tabs: the open one gets a pill behind its icon. */
-.tabs { display: flex; background: var(--surf); border-top: 1px solid var(--line); padding: 8px 0 12px; }
-.tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.tabs { display: flex; background: var(--surf); border-top: 1px solid var(--line); }
+.tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); font-size: 12px; font-weight: 500; padding: 8px 0 12px; }
 .tab .pill { width: 64px; height: 32px; display: grid; place-items: center; border-radius: 16px; }
 .tab svg { width: 22px; height: 22px; }
 .tab.on { color: var(--acct); font-weight: 700; }
@@ -199,6 +226,11 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 #q-list .row.now .art img { filter: brightness(.5); }
 #q-list .row.now .art.has svg.mark, #q-list .row.now .art svg.mark { visibility: visible; position: absolute; inset: 0; margin: auto; width: 24px; height: 24px; color: #fff; z-index: 1; }
 #q-list .row.now .art:not(.has) svg:not(.mark) { visibility: hidden; }
+/* The playing song in the library: like the queue's, its artwork darkened under pause (or play). */
+li.track.now { background: var(--hl); }
+li.track.now .art img { filter: brightness(.5); }
+li.track.now .art svg.mark { visibility: visible; position: absolute; inset: 0; margin: auto; width: 24px; height: 24px; color: #fff; z-index: 1; }
+li.track.now .art:not(.has) svg:not(.mark) { visibility: hidden; }
 /* Undo for a replaced queue, at the top of the queue for a minute. */
 .q-prev { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 12px 8px; padding: 0 4px 0 14px; border-radius: 14px; background: var(--surf); font-size: 14px; }
 .q-prev > svg { width: 20px; height: 20px; color: var(--acct); }
@@ -223,13 +255,20 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 
 /* Sheet and snackbar */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; z-index: 10; }
-.sheet { width: 100%; background: var(--surf); border-radius: 28px 28px 0 0; padding: 10px 0 24px; }
+.sheet { touch-action: none; width: 100%; background: var(--surf); border-radius: 28px 28px 0 0; padding: 10px 0 24px; }
 .sheet::before { content: ''; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 12px; }
 .sheet-title { margin: 0 24px 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-item { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 56px; padding: 0 24px; text-align: left; font-size: 16px; }
 .sheet-item svg { color: var(--acct); }
 .sheet-item:active { background: var(--surf2); }
 .sheet-item.danger, .sheet-item.danger svg { color: var(--warn); }
+.sleep-pick { padding: 4px 24px 12px; }
+.sleep-value { display: block; font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+.sheet-check { border-bottom: 1px solid var(--line); }
+.sheet-check input { width: 22px; height: 22px; margin: 0; accent-color: var(--acc); }
+.scrim.top { align-items: flex-start; }
+.scrim.top .sheet { border-radius: 0 0 28px 28px; padding: 24px 0 10px; display: flex; flex-direction: column; }
+.scrim.top .sheet::before { order: 99; margin: 12px auto 0; }
 .scrim.center { align-items: center; justify-content: center; padding: 24px; }
 .dialog { width: 100%; max-width: 360px; background: var(--surf); border-radius: calc(var(--rad) + 8px); padding: 22px 22px 10px; }
 .dialog-title { margin: 0 0 8px; font-weight: 700; font-size: 18px; }
@@ -237,7 +276,7 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .dialog-input { width: 100%; font: inherit; font-size: 17px; padding: 10px 14px; margin: 4px 0 12px; border-radius: var(--btn); border: 1px solid var(--line); background: var(--surf2); color: var(--txt); outline: none; }
 .dialog-input:focus { border-color: var(--acc); }
-.snack { position: fixed; left: 16px; right: 16px; bottom: 140px; z-index: 20; padding: 12px 16px; border-radius: 12px; background: var(--txt); color: var(--bg); font-size: 14px; }
+.snack { position: fixed; left: 16px; right: 16px; bottom: 140px; z-index: 20; touch-action: pan-y; transition: transform .2s ease, opacity .2s ease; padding: 12px 16px; border-radius: 12px; background: var(--txt); color: var(--bg); font-size: 14px; }
 
 /* Folder chooser */
 #ch-list .row { border-bottom: 1px solid var(--line); }
@@ -290,3 +329,10 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 
 /* While tags are being saved, the editor is visibly locked. */
 #s-tags.saving .tg-art-wrap, #s-tags.saving .tg-form { opacity: .5; pointer-events: none; }
+
+.file-info { margin: 0 0 8px; max-height: 70vh; overflow-y: auto; font-size: 14px; }
+.file-info .fi-label { color: var(--muted); font-size: 12px; margin-top: 6px; }
+.file-info .fi-value { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.file-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.file-table th { color: var(--muted); font-weight: normal; font-size: 13px; text-align: left; padding: 3px 12px 3px 0; white-space: nowrap; vertical-align: top; }
+.file-table td { padding: 3px 0; }

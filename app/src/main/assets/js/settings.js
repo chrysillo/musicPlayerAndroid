@@ -77,7 +77,6 @@
   }
 
   function eqPreset() {
-    $('set-eq-preset').textContent = R.eq ? R.eq.preset() : '';
   }
   document.addEventListener('eq', eqPreset);
   eqPreset();
@@ -130,12 +129,18 @@
 
   $('set-choose').addEventListener('click', () => openChooser('settings'));
   try { $('set-version').textContent = 'Version ' + Android.version(); } catch (e) { /* not shown */ }
-  $('set-refresh').addEventListener('click', () => { Android.refresh(); R.ui.snack('Refreshing the library'); });
-  $('set-eq').addEventListener('click', () => R.eq.open('settings'));
   $('ch-back').addEventListener('click', chooserBack);
   $('ch-use').addEventListener('click', () => use(true));
   $('ch-add').addEventListener('click', () => use(false));
-  document.querySelector('[data-go="settings"]').addEventListener('click', render);
+  $('lib-more').addEventListener('click', () => {
+    const preset = R.eq.preset() || 'Original';
+    R.ui.sheet(null, [
+      { label: R.player.sleepLabel(), icon: 'moon', run: R.player.openSleep },
+      { label: preset === 'Original' ? 'Equaliser' : 'Equaliser · ' + preset, icon: 'sliders', run: () => R.eq.open('library') },
+      { label: 'Refresh library', icon: 'refresh', run: () => { Android.refresh(); R.ui.snack('Refreshing the library'); } },
+      { label: 'Settings', icon: 'gear', run: () => { R.ui.show('settings'); render(); } }
+    ]);
+  });
 
   R.settings = { render, chooserBack, openChooser };
 })(window.R = window.R || {});

@@ -1,5 +1,6 @@
 package app.musicplayer
 
+import org.jaudiotagger.audio.AudioFileIO
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -427,6 +428,8 @@ class MainActivity : Activity() {
             list.put(
                 JSONObject().put("i", i).put("id", item.mediaId).put("title", (m.title ?: "").toString())
                     .put("artist", (m.artist ?: "").toString()).put("dur", m.durationMs ?: 0L)
+                    .put("album", (m.albumTitle ?: "").toString()).put("albumArtist", (m.albumArtist ?: "").toString())
+                    .put("genre", (m.genre ?: "").toString())
             )
         }
         js("window.onQueue && onQueue($list, ${b.currentMediaItemIndex}, $shuffled)")
@@ -661,6 +664,17 @@ class MainActivity : Activity() {
             else toast("Couldn't add to $name")
         }
 
+        /** Makes a playlist of the queue as it stands, in play order as listed. */
+        @JavascriptInterface fun saveQueue(name: String) = withPlayer { b ->
+            val ids = (0 until b.mediaItemCount).map { b.getMediaItemAt(it).mediaId }.filter(MediaIds::isTrack)
+            Thread {
+                val id = playlists.create(name.take(200))
+                val entries = library.playlistEntries(ids)
+                if (id != null && entries.isNotEmpty() && playlists.add(id, entries)) toast("Saved as ${name.take(200)}")
+                else toast("Couldn't save the queue")
+            }.start()
+        }
+
         @JavascriptInterface fun removeFromPlaylist(id: String, index: Int) { playlists.removeAt(id, index) }
 
         @JavascriptInterface fun movePlaylistItem(id: String, from: Int, to: Int) { playlists.move(id, from, to) }
@@ -706,6 +720,38 @@ class MainActivity : Activity() {
             if (!MediaIds.isValid(id)) return "{}"
             tags.clearPicked()
             return tags.describe(id, library.files(id, MAX_EDIT)).toString()
+        }
+
+        /** What's known about a song's file on disk, as [[label, value], ...] for the details dialog. */
+        @JavascriptInterface fun fileInfo(id: String): String {
+            val out = org.json.JSONArray()
+            if (!MediaIds.isTrack(id) || !MediaIds.isValid(id)) return out.toString()
+            val t = library.files(id, 1).firstOrNull() ?: return out.toString()
+            fun add(label: String, value: Any?) {
+                val v = value?.toString()?.trim().orEmpty()
+                if (v.isNotEmpty() && v != "-1" && v != "0") out.put(org.json.JSONArray().put(label).put(v))
+            }
+            val f = java.io.File(t.path)
+            add("File name", t.fileName)
+            add("Path", t.path)
+            if (f.exists()) {
+                val bytes = f.length()
+                add("Size", String.format(java.util.Locale.US, "%.2f MB", bytes / 1048576.0))
+                add("Modified", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(f.lastModified())))
+            }
+            try {
+                val h = AudioFileIO.read(f).audioHeader
+                add("Format", h.format)
+                add("Bitrate", h.bitRate?.let { "$it kbps" + if (h.isVariableBitRate) " (VBR)" else "" })
+                add("Sample rate", h.sampleRate?.let { "$it Hz" })
+                add("Bit depth", h.bitsPerSample.takeIf { it > 0 }?.let { "$it bit" })
+                add("Lossless", if (h.isLossless) "Yes" else "No")
+                val secs = h.preciseTrackLength
+                add("Length", String.format(java.util.Locale.US, "%d:%06.3f", (secs / 60).toInt(), secs % 60))
+            } catch (e: Exception) {
+                if (t.durationMs > 0) add("Length", "%d:%02d".format(t.durationMs / 60000, t.durationMs / 1000 % 60))
+            }
+            return out.toString()
         }
 
         /** Whether covers can be looked up online now: only on Wi-Fi. */
@@ -864,6 +910,23 @@ class MainActivity : Activity() {
             if (g.size != Eq.BANDS.size) return
             val st = Eq.State(on, preset.take(40), g.map(Eq::clamp).toFloatArray(), Eq.clamp(preamp.toFloat()))
             getSharedPreferences(PlaybackService.EQ_PREFS, MODE_PRIVATE).edit().putString(PlaybackService.EQ_KEY, st.encode()).apply()
+        }
+
+        /** The sleep timer: when it stops (0 off, -1 at the end of this song) and whether it finishes the song. */
+        @JavascriptInterface fun sleep(): String {
+            val p = getSharedPreferences(PlaybackService.SLEEP_PREFS, MODE_PRIVATE)
+            return JSONObject().put("end", p.getLong(PlaybackService.SLEEP_END, 0))
+                .put("finish", p.getBoolean(PlaybackService.SLEEP_FINISH, false)).toString()
+        }
+
+        /** Starts the sleep timer for [minutes], or turns it off with 0. */
+        @JavascriptInterface fun setSleep(minutes: Int) {
+            val end = if (minutes > 0) System.currentTimeMillis() + minutes.coerceAtMost(24 * 60) * 60_000L else 0L
+            getSharedPreferences(PlaybackService.SLEEP_PREFS, MODE_PRIVATE).edit().putLong(PlaybackService.SLEEP_END, end).apply()
+        }
+
+        @JavascriptInterface fun setSleepFinish(on: Boolean) {
+            getSharedPreferences(PlaybackService.SLEEP_PREFS, MODE_PRIVATE).edit().putBoolean(PlaybackService.SLEEP_FINISH, on).apply()
         }
 
         /** The theme: "light" or "dark". */

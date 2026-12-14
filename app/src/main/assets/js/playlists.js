@@ -41,7 +41,7 @@
       { label: 'Play', icon: 'play', run: () => Android.playPlaylist(p.id, 0) },
       { label: 'Add to queue', icon: 'addq', run: () => Android.enqueuePlaylist(p.id) },
       { label: 'Rename', icon: 'edit', run: () => rename(p) },
-      { label: 'Delete playlist', icon: 'trash', danger: true, run: () => remove(p) }
+      { label: 'Delete playlist', icon: 'close', danger: true, run: () => remove(p) }
     ]);
     onHold(li, menu);
     li.addEventListener('click', () => { open = { id: p.id, name: p.name }; render(); body().scrollTop = 0; });
@@ -49,7 +49,7 @@
   }
 
   // A song, laid out as in the queue: picture, title with the artist under it, length, grip and ✕.
-  // Hold it and drag (or drag the grip) to move it; hold without moving for its menu.
+  // Drag the grip to move it; hold it for its menu.
   function songRow(s) {
     const li = el('li', 'row q' + (s.bad || s.gone ? ' bad' : ''));
     li.appendChild(art(s.id || null, 'note'));
@@ -66,7 +66,11 @@
     if (s.id) {
       items.unshift(
         { label: 'Play next', icon: 'playnext', run: () => Android.playNext(s.id) },
-        { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(s.id) }
+        { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(s.id) },
+        { label: 'Add to playlist', icon: 'list', run: () => addTo(s.id, s.name) },
+        { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: s.id, name: s.name }) },
+        { label: 'Rename file', icon: 'edit', run: () => R.library.renameFile(s) },
+        { label: 'File details', icon: 'info', run: () => R.library.fileDetails(s) }
       );
       li.addEventListener('click', () => Android.playPlaylist(id, s.i));
     }
@@ -78,7 +82,6 @@
     list: () => $('pl-list'),
     body: () => body(),
     rows: '.q',
-    locked: () => false,
     moved: (from, to) => { if (open) { Android.movePlaylistItem(open.id, from, to); render(); } },
     idle: () => {}
   });

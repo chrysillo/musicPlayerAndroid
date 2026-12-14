@@ -101,9 +101,9 @@
   }
 
   // Back returns where it was opened from.
-  let from = 'settings';
+  let from = 'library';
   function open(origin) {
-    from = origin || 'settings';
+    from = origin || 'library';
     R.ui.show('eq');
   }
 

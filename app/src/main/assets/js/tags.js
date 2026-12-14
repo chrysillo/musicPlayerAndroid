@@ -14,7 +14,6 @@
   let loadingArt = false; // a picture from the phone or online is still being loaded
   let from = 'library';
 
-  const artUrl = (id) => 'https://art.invalid/' + encodeURIComponent(id);
 
   function setArt(src) {
     const img = $('tg-art-img');
@@ -87,7 +86,7 @@
       label.appendChild(input);
       form.appendChild(label);
     });
-    setArt(artUrl(it.id));
+    setArt(R.ui.artUrl(it.id));
     loadingArt = false;
     setSaving(false);
     setLoading(false);

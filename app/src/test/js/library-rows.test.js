@@ -148,12 +148,9 @@ test('the playing song in the queue has no bars icon', () => {
   assert.doesNotMatch(src, /icon\('bars'\)/);
 });
 
-test('no playback bar: only a progress line, in Library and Queue', () => {
+test('progress line and playback bar in Library and Queue', () => {
   const src = fs.readFileSync(path.join(JS, 'player.js'), 'utf8');
   assert.match(src, /\$\('mini'\)\.hidden = !has \|\| !\['library', 'queue'\]\.includes\(screen\)/);
-  const html = fs.readFileSync(path.join(JS, '../index.html'), 'utf8');
-  const mini = html.slice(html.indexOf('id="mini"'), html.indexOf('<!-- Tabs -->'));
-  assert.doesNotMatch(mini, /<button|<img/, 'no buttons or artwork, just the line');
 });
 
 test('the playing row in the queue keeps its artwork, with play or pause over it, and tapping it toggles', () => {

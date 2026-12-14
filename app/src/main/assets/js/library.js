@@ -155,6 +155,8 @@
 
   // From native: tags were saved. The open folder is shown again where it was, with the new tags.
   window.onTagsChanged = function () {
+    R.ui.artChanged();
+    if (R.player) R.player.refreshArt();
     if (searching) { const q = $('lib-q').value.trim(); if (q) Android.search(q); } else load();
   };
 
@@ -196,9 +198,52 @@
     R.ui.ask('Rename file', name || it.name, 'Rename', (n) => Android.renameFile(it.id, n));
   }
 
+  // Everything known about the song's file: where it is, its size, bitrate and so on.
+  function fileDetails(it) {
+    let rows = [];
+    try { rows = JSON.parse(Android.fileInfo(it.id)); } catch (e) { /* shown empty */ }
+    R.ui.alert(it.name, rows.length ? null : "Couldn't read this file");
+    const box = document.querySelector('.scrim.center .dialog');
+    // The name and path are long, so they get a line each; the rest sit in a two-column table.
+    const list = el('div', 'file-info');
+    const table = el('table', 'file-table');
+    rows.forEach(([k, v]) => {
+      if (k === 'File name' || k === 'Path') {
+        list.appendChild(el('div', 'fi-label', k));
+        list.appendChild(el('div', 'fi-value', v));
+      } else {
+        const tr = el('tr');
+        tr.appendChild(el('th', null, k));
+        tr.appendChild(el('td', 'fi-value', v));
+        table.appendChild(tr);
+      }
+    });
+    if (table.rows.length) list.appendChild(table);
+    box.insertBefore(list, box.querySelector('.dialog-actions'));
+  }
+
+  // The song that's playing, and whether playback is wanted: its row shows pause (or play) over its
+  // artwork, like the queue's, and tapping it pauses or plays rather than restarting.
+  let nowId = '';
+  let wants = false;
+  function mark(li) {
+    const on = !!nowId && li.dataset.id === nowId;
+    li.classList.toggle('now', on);
+    let m = li.querySelector('.art svg.mark');
+    if (!on) { if (m) m.remove(); return; }
+    if (!m) { m = icon('pause'); m.classList.add('mark'); li.querySelector('.art').appendChild(m); }
+    m.querySelector('use').setAttribute('href', wants ? '#i-pause' : '#i-play');
+  }
+  function playing(id, on) {
+    nowId = id || '';
+    wants = !!on;
+    document.querySelectorAll('li.track').forEach(mark);
+  }
+
   // folderId: the folder it plays from when tapped (the open one, unless it's a search result).
   function trackRow(it, folderId) {
     const li = el('li', 'row track' + (it.bad ? ' bad' : ''));
+    li.dataset.id = it.id;
     li.appendChild(art(it.id, 'note'));
     const name = el('span', 'name', it.name);
     const sub = [it.sub && it.sub.toLowerCase() !== it.name.toLowerCase() ? it.sub : '', it.where || ''].filter(Boolean).join(' · ');
@@ -210,12 +255,17 @@
       { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, it.name) },
       { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
       { label: 'Rename file', icon: 'edit', run: () => renameFile(it) },
-      { label: 'Delete file', icon: 'trash', danger: true, run: () => R.tags.remove({ id: it.id, name: it.name }) }
+      { label: 'File details', icon: 'info', run: () => fileDetails(it) },
+      { label: 'Delete file', icon: 'close', danger: true, run: () => R.tags.remove({ id: it.id, name: it.name }) }
     ]);
     li.appendChild(iconButton('addq', 'Add ' + it.name + ' to queue', () => Android.enqueue(it.id)));
     onHold(li, menu);
     // Tapping a track plays its folder from there, like an album.
-    li.addEventListener('click', () => Android.playFrom(folderId || here().id, it.id));
+    // The playing one pauses or plays instead.
+    li.addEventListener('click', () => {
+      if (nowId && it.id === nowId) Android.toggle(); else Android.playFrom(folderId || here().id, it.id);
+    });
+    mark(li);
     return li;
   }
 
@@ -235,5 +285,5 @@
     load();
   }
 
-  R.library = { init, up, closeSearch };
+  R.library = { init, up, closeSearch, fileDetails, renameFile, playing };
 })(window.R = window.R || {});

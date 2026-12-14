@@ -31,7 +31,6 @@
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></symbol>
-  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M4 7h3.5c2 0 3 1 4.5 3.5S14.5 17 16.5 17H20M4 17h3.5c1.3 0 2.2-.5 3-1.5M13.5 8.5c.8-1 1.7-1.5 3-1.5H20M17 4l3 3-3 3M17 14l3 3-3 3"/></symbol>
@@ -45,6 +44,7 @@
   <symbol id="i-playnext" viewBox="0 0 24 24"><path d="M4 6h10M4 12h10M4 18h6M15 13l5 4-5 4z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v6M12 7.5v.5"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></symbol>
   <symbol id="i-sd" viewBox="0 0 24 24"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 3v4M13 3v4"/></symbol>
   <symbol id="i-bars" viewBox="0 0 24 24"><rect x="4" y="10" width="3" height="10" rx="1" class="fill"/><rect x="10.5" y="5" width="3" height="15" rx="1" class="fill"/><rect x="17" y="12" width="3" height="8" rx="1" class="fill"/></symbol>
@@ -55,7 +55,7 @@
 <section class="screen on" id="s-library">
   <header class="bar search-bar" id="lib-searchbar" hidden>
     <button class="icon" id="lib-search-close" aria-label="Close search"><svg><use href="#i-back"/></svg></button>
-    <input type="search" id="lib-q" placeholder="Search folders and songs" autocomplete="off" enterkeyhint="search">
+    <span class="search-field"><input type="search" id="lib-q" placeholder="Search folders and songs" autocomplete="off" enterkeyhint="search"><button class="clear" data-clear aria-label="Clear search"><svg><use href="#i-close"/></svg></button></span>
   </header>
   <div class="body">
     <!-- Scrolls away with the list. -->
@@ -64,7 +64,7 @@
       <h1 id="lib-title">Music</h1>
       <button class="icon dim" data-go="playlists" id="lib-playlists" aria-label="Playlists"><svg><use href="#i-list"/></svg></button>
       <button class="icon dim" id="lib-search" aria-label="Search"><svg><use href="#i-search"/></svg></button>
-      <button class="icon dim" data-go="settings" id="lib-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+      <button class="icon dim" id="lib-more" aria-label="More"><svg><use href="#i-more"/></svg></button>
     </header>
     <!-- Inside a folder: where it is and Up, on one line that stays at the top while the list scrolls. -->
     <div class="lib-line" id="lib-line" hidden>
@@ -101,13 +101,18 @@
 
 <!-- Queue: tap to play, ✕ to remove, hold to move (or, with shuffle on, for more) -->
 <section class="screen" id="s-queue">
+  <header class="bar search-bar" id="q-searchbar" hidden>
+    <button class="icon" id="q-search-close" aria-label="Close search"><svg><use href="#i-back"/></svg></button>
+    <span class="search-field"><input type="search" id="q-q" placeholder="Search the queue" autocomplete="off" enterkeyhint="search"><button class="clear" data-clear aria-label="Clear search"><svg><use href="#i-close"/></svg></button></span>
+  </header>
+  <!-- Stays put above the list; tracks and time sit beside the title. -->
+  <header class="bar" id="q-bar">
+    <h1 class="q-title" aria-label="Queue"><svg><use href="#i-queue"/></svg></h1>
+    <span class="q-sub muted" id="q-sub"></span>
+    <button class="icon" id="q-search" aria-label="Search the queue"><svg><use href="#i-search"/></svg></button>
+    <button class="icon" id="q-more" aria-label="More"><svg><use href="#i-more"/></svg></button>
+  </header>
   <div class="body">
-    <!-- Scrolls away with the list; tracks and time left sit beside the title. -->
-    <header class="bar">
-      <h1>Queue</h1>
-      <span class="q-sub muted" id="q-sub"></span>
-      <button class="text-btn" id="q-clear">Clear</button>
-    </header>
     <!-- For a minute after a tap replaced the queue: the one before it, to bring back. -->
     <div class="q-prev" id="q-prev" hidden>
       <svg><use href="#i-refresh"/></svg>
@@ -117,6 +122,7 @@
     </div>
     <ul class="rows" id="q-list"></ul>
     <p class="empty muted" id="q-empty" hidden>The queue is empty. Tap a track to play it.</p>
+    <p class="empty muted" id="q-noresults" hidden>No matches in the queue.</p>
   </div>
 </section>
 
@@ -127,35 +133,24 @@
     <h1>Settings</h1>
   </header>
   <div class="body">
+    <h2>Theme</h2>
+    <div class="seg" id="set-theme" role="radiogroup" aria-label="Brightness">
+      <button data-theme-mode="dark" role="radio"><svg><use href="#i-moon"/></svg>Dark</button>
+      <button data-theme-mode="light" role="radio"><svg><use href="#i-sun"/></svg>Light</button>
+    </div>
+    <div class="swatches" id="set-palettes" role="radiogroup" aria-label="Colour theme"></div>
+    <p class="muted note" id="set-theme-note"></p>
     <h2>Music folders</h2>
     <ul class="rows card" id="set-folders"></ul>
     <p class="muted pad" id="set-none">No music folder chosen yet.</p>
     <div class="pad">
       <button class="btn soft wide" id="set-choose"><svg><use href="#i-plus"/></svg>Choose music folder</button>
     </div>
-    <h2>Library</h2>
-    <button class="card link" id="set-refresh">
-      <svg class="lead"><use href="#i-refresh"/></svg>
-      <span class="grow"><b>Refresh library</b><small class="muted">Picks up newly copied files</small></span>
-    </button>
-    <h2>Sound</h2>
-    <button class="card link" id="set-eq">
-      <svg class="lead"><use href="#i-sliders"/></svg>
-      <span class="grow"><b>Equaliser</b><small class="muted" id="set-eq-preset"></small></span>
-      <svg class="dim"><use href="#i-chev"/></svg>
-    </button>
-    <h2>Theme</h2>
-    <div class="swatches" id="set-palettes" role="radiogroup" aria-label="Colour theme"></div>
-    <div class="seg" id="set-theme" role="radiogroup" aria-label="Brightness">
-      <button data-theme-mode="dark" role="radio"><svg><use href="#i-moon"/></svg>Dark</button>
-      <button data-theme-mode="light" role="radio"><svg><use href="#i-sun"/></svg>Light</button>
-    </div>
-    <p class="muted note" id="set-theme-note"></p>
     <p class="muted note" id="set-version"></p>
   </div>
 </section>
 
-<!-- Equaliser: presets (Original is no EQ), ten bands and a preamp; opened from Settings and Now playing -->
+<!-- Equaliser: presets (Original is no EQ), ten bands and a preamp; opened from the library and Now playing menus -->
 <section class="screen" id="s-eq">
   <header class="bar">
     <button class="icon" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
@@ -187,7 +182,7 @@
       <div class="tg-art-actions">
         <button class="btn ghost" id="tg-pick" aria-label="Choose picture"><svg><use href="#i-folder"/></svg></button>
         <button class="btn ghost" id="tg-online" aria-label="Find online"><svg><use href="#i-globe"/></svg></button>
-        <button class="btn soft danger" id="tg-remove" aria-label="Remove picture" hidden><svg><use href="#i-trash"/></svg></button>
+        <button class="btn soft danger" id="tg-remove" aria-label="Remove picture" hidden><svg><use href="#i-close"/></svg></button>
       </div>
     </div>
     <p class="muted pad" id="tg-note"></p>
@@ -219,9 +214,11 @@
     <div class="np-head">
       <button class="icon" id="np-close" aria-label="Close Now playing"><svg><use href="#i-down"/></svg></button>
       <div class="np-chip-wrap"><span class="np-chip" id="np-output" hidden><svg><use href="#i-bt"/></svg><span id="np-output-name"></span></span></div>
-      <button class="icon" id="np-eq" aria-label="Equaliser"><svg><use href="#i-sliders"/></svg><span class="dot" id="np-eq-dot" hidden></span></button>
-      <button class="icon" data-tab="queue" aria-label="Queue"><svg><use href="#i-queue"/></svg></button>
+      <div class="np-side">
+        <button class="icon" data-tab="queue" aria-label="Queue"><svg><use href="#i-queue"/></svg></button>
+      </div>
     </div>
+    <button class="icon np-more" id="np-more" aria-label="More"><svg><use href="#i-more"/></svg></button>
   </div>
   <div class="np-main">
     <div class="np-text">
@@ -245,9 +242,19 @@
   </button>
 </section>
 
-<!-- The playing track's progress, a thin line above the tabs in Library and Queue -->
+<!-- The playing track's progress, a thin line above the tabs and the playback bar under it, in Library and Queue
+     (tap the bar for Now playing) -->
 <div class="mini" id="mini" hidden>
   <div class="mini-progress"><div id="mini-progress"></div></div>
+  <div class="mini-row" id="mini-row">
+    <span class="mini-art" id="mini-art"><svg class="fallback"><use href="#i-note"/></svg><img alt="" id="mini-art-img"></span>
+    <div class="mini-text">
+      <div class="mini-title" id="mini-title"></div>
+      <div class="mini-sub muted" id="mini-sub"></div>
+    </div>
+    <button class="icon" id="mini-play" aria-label="Play"><svg><use id="mini-play-icon" href="#i-play"/></svg></button>
+    <button class="icon" id="mini-next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+  </div>
 </div>
 
 <!-- Tabs -->

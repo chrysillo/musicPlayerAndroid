@@ -1,13 +1,12 @@
-// Reordering a list by dragging, shared by the queue and playlists: hold a row (or press its grip
-// straight away) and drag it; holding without moving opens the row's menu instead. opts:
+// Reordering a list by dragging, shared by the queue and playlists: press a row's grip and drag it.
+// Holding the row itself opens its menu. opts:
 //   list()   the <ul>;  body()  the element that scrolls;  rows  selector for the movable rows
-//   locked() true while rows can't move (a hold then just opens the menu)
-//   moved(from, to)  a row was dropped elsewhere (list positions);  idle()  a hold ended without a move
+//   moved(from, to)  a row was dropped elsewhere (list positions);  idle()  a hold or drag ended without a move
 (function (R) {
   const { el, icon } = R.ui;
 
   function make(opts) {
-    let drag = null;     // the row being moved: { li, from, to, startY, mids, h, rows, moved, menu }
+    let drag = null;     // the row being moved: { li, from, to, startY, mids, h, rows, moved }
     let pending = null;  // a row being held, not yet long enough
 
     function hold(li, index, menu) {
@@ -22,15 +21,14 @@
         timer = setTimeout(() => {
           timer = 0;
           held = true;
+          pending = null;
           if (navigator.vibrate) navigator.vibrate(15);
-          if (opts.locked()) { pending = null; menu(); return; }
-          begin(li, index, start, menu);
+          menu();
         }, 450);
       });
       li.addEventListener('pointermove', (e) => {
         if (!start || e.pointerId !== start.id) return;
         if (timer && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) { clearTimeout(timer); timer = 0; pending = null; }
-        if (drag && drag.li === li) move(e);
       });
       const end = (e) => {
         if (!start || e.pointerId !== start.id) return;
@@ -38,8 +36,7 @@
         timer = 0;
         start = null;
         pending = null;
-        if (drag && drag.li === li) finish(e.type === 'pointerup');
-        else opts.idle();
+        opts.idle();
       };
       li.addEventListener('pointerup', end);
       li.addEventListener('pointercancel', end);
@@ -59,7 +56,7 @@
         e.preventDefault();
         e.stopPropagation();
         const id = e.pointerId;
-        begin(li, index, { y: e.clientY, id }, null);
+        begin(li, index, { y: e.clientY, id });
         const onMove = (ev) => { if (ev.pointerId === id && drag && drag.li === li) move(ev); };
         const onEnd = (ev) => {
           if (ev.pointerId !== id) return;
@@ -75,11 +72,11 @@
       return g;
     }
 
-    function begin(li, from, start, menu) {
+    function begin(li, from, start) {
       pending = null;
       const rows = Array.from(opts.list().querySelectorAll(opts.rows));
       const mids = rows.map((r) => r.offsetTop + r.offsetHeight / 2);
-      drag = { li, from, to: from, startY: start.y, mids, h: li.offsetHeight, rows, moved: false, menu };
+      drag = { li, from, to: from, startY: start.y, mids, h: li.offsetHeight, rows, moved: false };
       li.classList.add('dragging');
       opts.list().classList.add('sorting');
       try { li.setPointerCapture(start.id); } catch (e) { /* the finger is already up */ }
@@ -110,7 +107,7 @@
     }
 
     function finish(dropped) {
-      const { from, to, rows, moved, menu } = drag;
+      const { from, to, rows, moved } = drag;
       rows.forEach((r) => { r.style.transform = ''; r.classList.remove('dragging'); });
       opts.list().classList.remove('sorting');
       drag = null;
@@ -118,8 +115,6 @@
         opts.moved(from, to);
       } else {
         opts.idle();
-        // Held and let go without moving: the row's menu.
-        if (dropped && !moved && menu) menu();
       }
     }
 

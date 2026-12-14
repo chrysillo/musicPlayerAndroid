@@ -45,6 +45,13 @@ class PlaybackService : MediaLibraryService() {
         /** Where the equaliser setting is kept; the app's Settings writes it, the player follows. */
         const val EQ_PREFS = "eq"
         const val EQ_KEY = "state"
+        /** The sleep timer: the page sets it, the player counts down and pauses. */
+        const val SLEEP_PREFS = "sleep"
+        /** When to stop (wall-clock ms); 0 is off, [SLEEP_WAITING] is waiting for the song to end. */
+        const val SLEEP_END = "end"
+        /** Whether the song playing when the time is up plays to its end first. */
+        const val SLEEP_FINISH = "finish"
+        const val SLEEP_WAITING = -1L
         private const val SAVE_DELAY_MS = 500L
         // Buttons beside the transport controls, in the notification and on Android Auto.
         private val SHUFFLE = SessionCommand("app.musicplayer.SHUFFLE", Bundle.EMPTY)
@@ -93,6 +100,9 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.addListener(Events())
+        // A timer doesn't outlive the player it was set for.
+        sleepPrefs.edit().putLong(SLEEP_END, 0).apply()
+        sleepPrefs.registerOnSharedPreferenceChangeListener(sleepListener)
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -121,7 +131,42 @@ class PlaybackService : MediaLibraryService() {
         session = null
         player.release()
         eqPrefs.unregisterOnSharedPreferenceChangeListener(eqListener)
+        sleepPrefs.unregisterOnSharedPreferenceChangeListener(sleepListener)
         super.onDestroy()
+    }
+
+    // ---- Sleep timer ----
+
+    private val sleepPrefs by lazy { getSharedPreferences(SLEEP_PREFS, MODE_PRIVATE) }
+    private val sleepListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == SLEEP_END) armSleep()
+    }
+    private val sleepNow = Runnable { sleepNow() }
+
+    private fun sleepEnd() = sleepPrefs.getLong(SLEEP_END, 0)
+
+    private fun clearSleep() = sleepPrefs.edit().putLong(SLEEP_END, 0).apply()
+
+    /** Follows the timer as set: counting down, waiting for the song to end, or off. */
+    @OptIn(UnstableApi::class)
+    private fun armSleep() {
+        main.removeCallbacks(sleepNow)
+        val end = sleepEnd()
+        if (end == SLEEP_WAITING) return
+        player.pauseAtEndOfMediaItems = false
+        if (end > 0) main.postDelayed(sleepNow, (end - System.currentTimeMillis()).coerceAtLeast(0))
+    }
+
+    /** Time's up: pause now, or at the end of the song playing if the page asked for that. */
+    @OptIn(UnstableApi::class)
+    private fun sleepNow() {
+        if (sleepPrefs.getBoolean(SLEEP_FINISH, false) && player.isPlaying) {
+            player.pauseAtEndOfMediaItems = true
+            sleepPrefs.edit().putLong(SLEEP_END, SLEEP_WAITING).apply()
+        } else {
+            player.pause()
+            clearSleep()
+        }
     }
 
     // ---- Equaliser ----
@@ -252,6 +297,15 @@ class PlaybackService : MediaLibraryService() {
             if (isPlaying) failures = 0
         }
 
+        // Waiting for the last song: it ended (or was paused, or the queue ran out), so the timer is done.
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady && sleepEnd() == SLEEP_WAITING) clearSleep()
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_ENDED && sleepEnd() == SLEEP_WAITING) clearSleep()
+        }
+
         /**
          * A file that can't be played (unsupported codec, damaged, its folder no longer readable) is
          * skipped; the page tells the user which one. At the end of the queue (repeat off), or if every
@@ -266,10 +320,11 @@ class PlaybackService : MediaLibraryService() {
                 player.seekTo(next, 0)
                 player.prepare()
             } else {
+                // Not prepared again here: a first track that can't load would fail and start the
+                // round over, forever. Play prepares it when asked.
                 failures = 0
                 player.playWhenReady = false
                 player.seekTo(0, 0)
-                player.prepare()
             }
         }
     }
