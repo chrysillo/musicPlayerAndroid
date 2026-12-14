@@ -139,13 +139,15 @@
 
   // From native, after a change it can take back: a tap replaced the queue ("replace", n songs before),
   // songs were added ("add", "next"), or it was cleared ("clear"). The snackbar offers Undo; a replaced
-  // queue also gets a line at the top of the queue for a minute.
-  const UNDO_TEXT = { replace: 'Queue replaced', add: 'Added to queue', next: 'Playing next', clear: 'Queue cleared' };
+  // queue gets no snackbar, only a line at the top of the queue for a minute.
+  const UNDO_TEXT = { add: 'Added to queue', next: 'Playing next', clear: 'Queue cleared' };
   let prevTimer = 0;
   window.onUndoable = function (kind, n) {
     hidePrevious();
-    R.ui.snack(UNDO_TEXT[kind] || 'Queue changed', { label: 'Undo', run: () => { hidePrevious(); Android.undo(); } });
-    if (kind !== 'replace') return;
+    if (kind !== 'replace') {
+      R.ui.snack(UNDO_TEXT[kind] || 'Queue changed', { label: 'Undo', run: () => { hidePrevious(); Android.undo(); } });
+      return;
+    }
     $('q-prev-text').textContent = 'Previous queue · ' + n + (n === 1 ? ' song' : ' songs');
     $('q-prev').hidden = false;
     prevTimer = setTimeout(hidePrevious, 60000);
@@ -220,7 +222,7 @@
     let last = 'library';
     document.addEventListener('screen', (e) => {
       if (e.detail === 'queue') {
-        if (last !== 'queue') from = last === 'playing' ? 'playing' : 'library';
+        if (last !== 'queue' && last !== 'tags') from = last === 'playing' ? 'playing' : 'library';
         scrollToNow();
       }
       last = e.detail;

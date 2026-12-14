@@ -32,6 +32,8 @@
   }
 
   function load() {
+    // Browsing from the folder left in view under an empty search ends the search.
+    if (searching) { closeSearch(); return; }
     const h = here();
     const top = path.length <= 1;
     if (top) {
@@ -99,12 +101,18 @@
     searching = true;
     $('lib-searchbar').hidden = false;
     $('lib-bar').hidden = true;
-    $('lib-line').hidden = true;
-    $('lib-list').hidden = true;
-    $('lib-empty').hidden = true;
     $('lib-q').value = '';
-    showResults([]);
+    showFolder(true);
     $('lib-q').focus();
+  }
+
+  // With nothing typed the open folder stays in view; typing swaps it for the results.
+  function showFolder(on) {
+    $('lib-line').hidden = !on || path.length <= 1;
+    $('lib-list').hidden = !on;
+    $('lib-empty').hidden = !on || $('lib-list').children.length > 0;
+    $('lib-results').hidden = on;
+    if (on) { $('lib-results').textContent = ''; $('lib-noresults').hidden = true; }
   }
 
   function closeSearch() {
@@ -132,7 +140,7 @@
     })));
     // A song plays its own folder from there, like tapping it while browsing.
     songs.forEach((it) => list.appendChild(trackRow(it, it.folder)));
-    list.hidden = false;
+    showFolder(false);
     $('lib-noresults').hidden = items.length + songs.length > 0 || !$('lib-q').value.trim();
     body().scrollTop = 0;
   }
@@ -275,7 +283,7 @@
     $('lib-q').addEventListener('input', () => {
       clearTimeout(timer);
       const q = $('lib-q').value.trim();
-      if (!q) { showResults([]); return; }
+      if (!q) { showFolder(true); return; }
       timer = setTimeout(() => Android.search(q), 150);
     });
     $('lib-back').addEventListener('click', up);

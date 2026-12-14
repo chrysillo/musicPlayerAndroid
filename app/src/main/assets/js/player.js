@@ -200,8 +200,8 @@
   function init() {
     let last = 'library';
     document.addEventListener('screen', (e) => {
-      // Coming back from the equaliser keeps where it was opened from.
-      if (e.detail === 'playing' && last !== 'playing' && last !== 'eq') from = last === 'chooser' || last === 'settings' ? 'library' : last;
+      // Coming back from the equaliser or the tag editor keeps where it was opened from.
+      if (e.detail === 'playing' && last !== 'playing' && last !== 'eq' && last !== 'tags') from = last === 'chooser' || last === 'settings' ? 'library' : last;
       last = e.detail;
     });
     swipeDown();

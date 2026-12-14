@@ -218,7 +218,7 @@
   }
 
   // A field that differs from what it was when the editor opened gets, beside its name, an undo
-  // showing that value; back to it, by undo or by typing, and the undo goes.
+  // showing that value (unless it was empty); back to it, by undo or by typing, and the undo goes.
   function markChanged(input) {
     const label = input.closest('label');
     const was = input.defaultValue;
@@ -226,12 +226,13 @@
     const changed = input.value !== was;
     label.classList.toggle('changed', changed);
     if (!changed) { if (b) b.remove(); label.classList.remove('flash'); return; }
-    if (b) return;
+    // A field that started empty has nothing to go back to.
+    if (b || !was) return;
     b = el('button', 'tg-was');
     b.type = 'button';
     b.setAttribute('aria-label', 'Undo');
     b.appendChild(R.ui.icon('refresh'));
-    b.appendChild(was ? el('s', null, was) : el('span', null, 'empty'));
+    b.appendChild(el('s', null, was));
     b.addEventListener('pointerdown', (e) => e.preventDefault());
     b.addEventListener('click', (e) => {
       e.preventDefault();
@@ -325,15 +326,14 @@
     });
   };
 
-  // Fills the form from a match: a song takes every tag the match has; a folder only fills what's
-  // empty, so a picked album never overwrites what its songs already agree on. Nothing is saved yet.
+  // Fills the form from a match: every field the match has a value for is replaced, each with its
+  // undo back to what it was. Nothing is saved yet.
   function use(r) {
-    const folder = info.folder;
-    const keys = folder ? FOLDER_FIELDS : Object.keys(LABELS);
+    const keys = info.folder ? FOLDER_FIELDS : Object.keys(LABELS);
     let n = 0;
     keys.forEach((k) => {
       const v = (r[k] || '').trim();
-      if (!v || (folder && field(k))) return;
+      if (!v) return;
       if (setField(k, v)) n++;
     });
     if (r.genre) {
@@ -408,5 +408,5 @@
       'Delete', () => Android.deleteFile(it.id));
   }
 
-  R.tags = { edit, init, remove };
+  R.tags = { edit, init, remove, close };
 })(window.R = window.R || {});

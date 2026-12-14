@@ -7,7 +7,7 @@
     if (R.ui.screen() === 'library' && R.library.closeSearch()) return true;
     if (R.ui.screen() === 'queue' && R.queue.closeSearch()) return true;
     if (R.ui.screen() === 'chooser') return R.settings.chooserBack();
-    if (R.ui.screen() === 'tags') { show('library'); return true; }
+    if (R.ui.screen() === 'tags') { R.tags.close(); return true; }
     if (R.ui.screen() === 'eq') { R.eq.back(); return true; }
     if (R.ui.screen() === 'playing') { show(R.player.from()); return true; }
     if (R.ui.screen() === 'queue') { show(R.queue.from()); return true; }
