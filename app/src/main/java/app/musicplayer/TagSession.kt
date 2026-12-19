@@ -93,6 +93,22 @@ class TagSession(context: Context, private val library: Library, private val js:
                 files.map { it.artist }.distinct().singleOrNull()?.let { fields.put("artist", it) }
                 files.map { it.album }.distinct().singleOrNull()?.let { fields.put("album", it) }
             }
+            // Several albums: one cover each to choose from, the one showing now marked.
+            val albums = FolderCovers.albums(files)
+            o.put("albums", albums.size)
+            if (albums.size > 1) {
+                val chosen = FolderCovers.get(id)
+                val showing = Library.folderArt(id)?.toString()
+                val covers = org.json.JSONArray()
+                albums.forEach { songs ->
+                    val ids = songs.map { library.songId(it) }
+                    val on = if (chosen != null) chosen in ids else songs.any { library.contentUri(it.id).toString() == showing }
+                    // The chosen song first, then the others to try should one have no picture.
+                    val order = if (chosen != null && on) listOf(chosen) + (ids - chosen) else ids
+                    covers.put(JSONObject().put("ids", org.json.JSONArray(order)).put("album", songs[0].album).put("on", on))
+                }
+                o.put("covers", covers)
+            }
         }
         return o.put("fields", fields)
     }

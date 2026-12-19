@@ -110,14 +110,14 @@
     <h1 class="q-title" aria-label="Queue"><svg><use href="#i-queue"/></svg></h1>
     <span class="q-sub muted" id="q-sub"></span>
     <button class="icon" id="q-search" aria-label="Search the queue"><svg><use href="#i-search"/></svg></button>
+    <button class="icon" id="q-clear" aria-label="Clear queue"><svg><use href="#i-close"/></svg></button>
     <button class="icon" id="q-more" aria-label="More"><svg><use href="#i-more"/></svg></button>
   </header>
   <div class="body">
-    <!-- For a minute after a tap replaced the queue: the one before it, to bring back. -->
+    <!-- For a few seconds after the queue was replaced or cleared: the one before it, to bring back. -->
     <div class="q-prev" id="q-prev" hidden>
-      <svg><use href="#i-refresh"/></svg>
       <span class="grow" id="q-prev-text"></span>
-      <button class="text-btn" id="q-prev-restore">Restore</button>
+      <button class="icon restore" id="q-prev-restore" aria-label="Restore"><svg><use href="#i-refresh"/></svg></button>
       <button class="icon" id="q-prev-close" aria-label="Dismiss"><svg><use href="#i-close"/></svg></button>
     </div>
     <ul class="rows" id="q-list"></ul>
@@ -187,6 +187,7 @@
         <button class="tg-art-undo" id="tg-art-undo" aria-label="Undo cover" hidden><span class="tg-art-was" id="tg-art-was"></span><svg><use href="#i-refresh"/></svg></button>
       </div>
     </div>
+    <div class="tg-covers" id="tg-covers" hidden></div>
     <button class="btn soft tg-lookup" id="tg-lookup"><svg><use href="#i-search"/></svg>Look up</button>
     <p class="muted pad" id="tg-note"></p>
     <form class="tg-form" id="tg-form" autocomplete="off"></form>

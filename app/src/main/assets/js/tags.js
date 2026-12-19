@@ -14,12 +14,14 @@
   let saving = false;
   let loadingArt = false; // a picture from the phone or online is still being loaded
   let from = 'library';
+  // A folder of several albums: its cover is one of theirs, chosen here, never written into the files.
+  let albums = false;
 
 
   function setArt(src) {
     const img = $('tg-art-img');
     // "Remove picture" only shows while there is a picture to remove.
-    const has = (on) => { $('tg-art').classList.toggle('has', on); $('tg-remove').hidden = !on; };
+    const has = (on) => { $('tg-art').classList.toggle('has', on); $('tg-remove').hidden = !on || albums; };
     has(false);
     if (!src) { img.removeAttribute('src'); return; }
     img.onload = () => has(true);
@@ -67,13 +69,19 @@
     try { info = JSON.parse(Android.tagsOf(it.id)); } catch (e) { info = null; }
     if (!info || !info.count) { R.ui.snack('Nothing to edit here'); return; }
     const folder = info.folder;
-    $('tg-title').textContent = folder ? 'Edit folder' : 'Edit tags';
+    albums = !!(folder && info.covers && info.covers.length > 1);
+    // Those albums' covers stand in for the single cover and its buttons.
+    // Only the cover is chosen there: no fields, lookup or note.
+    document.querySelector('#s-tags .tg-art-wrap').hidden = albums;
+    ['tg-lookup', 'tg-note', 'tg-form', 'tg-save'].forEach((id) => { $(id).hidden = albums; });
+    showCovers();
+    $('tg-title').textContent = albums ? 'Change cover image' : folder ? 'Edit folder' : 'Edit tags';
     $('tg-note').textContent = folder
       ? 'Changes apply to all ' + info.count + ' songs in "' + it.name + '" and its subfolders. Empty fields are left as they are.'
       : (info.readError ? "Couldn't read this file's tags; saving may not work. " : '') + (info.file || '');
     const form = $('tg-form');
     form.textContent = '';
-    (folder ? FOLDER_FIELDS : Object.keys(LABELS)).forEach((k) => {
+    (albums ? [] : folder ? FOLDER_FIELDS : Object.keys(LABELS)).forEach((k) => {
       const label = el('label', 'tg-field');
       label.appendChild(el('span', 'muted', LABELS[k]));
       const input = document.createElement('input');
@@ -112,7 +120,7 @@
     genreBase = [];
     genreOnline = [];
     closeDd();
-    if (typeof Android.genreOptions === 'function') Android.genreOptions(it.id);
+    if (!albums && typeof Android.genreOptions === 'function') Android.genreOptions(it.id);
     setArt(R.ui.artUrl(it.id));
     hideArtUndo();
     loadingArt = false;
@@ -339,11 +347,45 @@
     if (r.genre) {
       genreOnline = [r.genre].concat(genreOnline.filter((g) => gkey(g) !== gkey(r.genre)));
     }
-    if (r.cover) {
+    if (r.cover && !albums) {
       // The cover before the first one taken from a match, for its undo.
       if ($('tg-art-undo').hidden) artBefore = { mode: art, src: $('tg-art').classList.contains('has') ? $('tg-art-img').src : null };
       loadOnline(r.cover);
     } else if (!n) R.ui.snack('Already matches');
+  }
+
+  // ---- A folder of several albums: one cover per album to choose from ----
+
+  function showCovers() {
+    const box = $('tg-covers');
+    box.textContent = '';
+    box.hidden = !albums;
+    if (!albums) return;
+    info.covers.forEach((c) => {
+      const b = el('button', 'tg-cover' + (c.on ? ' on' : ''));
+      b.type = 'button';
+      b.setAttribute('aria-label', c.album || 'Album');
+      const img = new Image();
+      img.alt = '';
+      // The album's next song is tried when one has no picture; an album with none isn't offered.
+      let n = 0;
+      img.onerror = () => { if (++n < c.ids.length) img.src = R.ui.artUrl(c.ids[n]); else b.remove(); };
+      img.src = R.ui.artUrl(c.ids[0]);
+      b.appendChild(img);
+      b.addEventListener('click', () => {
+        if (saving) return;
+        // The cover already in use: nothing to change.
+        if (b.classList.contains('on')) { close(); return; }
+        box.querySelectorAll('.tg-cover.on').forEach((o) => o.classList.remove('on'));
+        b.classList.add('on');
+        // Saved at once and closed: nothing in the files changes, so there's nothing to confirm.
+        Android.setFolderCover(target.id, c.ids[n]);
+        window.onTagsChanged && onTagsChanged();
+        // The ring settles on the choice before the screen goes.
+        setTimeout(close, 180);
+      });
+      box.appendChild(b);
+    });
   }
 
   // ---- Covers online (Wi-Fi only) ----

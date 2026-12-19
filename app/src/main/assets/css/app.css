@@ -79,11 +79,14 @@ h2 { margin: 22px 20px 8px; font-size: 13px; font-weight: 600; color: var(--mute
 .row.bad .name { color: var(--muted); }
 .row .icon { color: var(--muted); }
 .row .icon svg { width: 20px; height: 20px; }
+.row.folder > .icon + .icon { margin-left: -18px; }
 .row .count { color: var(--muted); font-size: 14px; padding-right: 12px; }
 
 /* Artwork: the icon shows until a picture loads over it. */
 .art { position: relative; flex: none; width: 48px; height: 48px; border-radius: var(--art); overflow: hidden; background: var(--surf2); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
 .art svg { width: 22px; height: 22px; }
+/* Pictures in lists never start a drag of their own, which would cancel a long press on the row. */
+.art img, .tg-cover img { -webkit-user-drag: none; -webkit-touch-callout: none; pointer-events: none; }
 .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 .art.has img { opacity: 1; }
 .art.has svg { visibility: hidden; }
@@ -233,9 +236,13 @@ li.track.now .art svg.mark { visibility: visible; position: absolute; inset: 0; 
 li.track.now .art:not(.has) svg:not(.mark) { visibility: hidden; }
 /* Undo for a replaced queue, at the top of the queue for a minute. */
 .q-prev { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 12px 8px; padding: 0 4px 0 14px; border-radius: 14px; background: var(--surf); font-size: 14px; }
-.q-prev > svg { width: 20px; height: 20px; color: var(--acct); }
+.q-prev:not([hidden]) { animation: q-prev-in 200ms ease-out; }
+.q-prev.out { opacity: 0; transform: translateY(-8px); transition: opacity 250ms ease-in, transform 250ms ease-in; }
+@keyframes q-prev-in { from { opacity: 0; transform: translateY(-8px); } }
 .q-prev .icon { width: 40px; height: 40px; color: var(--muted); }
 .q-prev .icon svg { width: 18px; height: 18px; }
+.q-prev .icon.restore { color: var(--acct); }
+.q-prev .icon.restore svg { width: 22px; height: 22px; }
 .snack { display: flex; align-items: center; gap: 12px; }
 .snack .snack-act { padding: 4px 0 4px 8px; font-weight: 700; text-decoration: underline; color: inherit; }
 /* Length, grip and ✕ are columns at the right, close together and centred on the row; the title and
@@ -292,6 +299,12 @@ li.track.now .art:not(.has) svg:not(.mark) { visibility: hidden; }
 .tg-art-btns .btn { width: 40px; height: 40px; min-height: 0; padding: 0; }
 .tg-art-btns .btn svg { width: 18px; height: 18px; }
 .tg-art-btns .btn.danger { color: var(--warn); }
+.tg-covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px; padding: 12px 16px 4px; animation: tg-in .25s ease-out; }
+.tg-covers[hidden] { display: none; }
+.tg-cover { position: relative; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: calc(var(--art) + 2px); overflow: hidden; background: var(--surf2); opacity: .7; transition: transform .18s ease-out, opacity .18s, box-shadow .18s; }
+.tg-cover img { width: 100%; height: 100%; object-fit: cover; }
+.tg-cover.on { opacity: 1; transform: scale(1.04); box-shadow: 0 0 0 2px var(--acc); }
+.tg-cover:active { transform: scale(.94); }
 .tg-art-undo { position: relative; padding: 0; border: 0; background: none; animation: tg-in .2s ease-out; }
 .tg-art-undo[hidden] { display: none; }
 .tg-art-was { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: calc(var(--art) + 2px); overflow: hidden; background: var(--surf2); color: var(--muted); font-size: 13px; }
@@ -367,7 +380,7 @@ li.track.now .art:not(.has) svg:not(.mark) { visibility: hidden; }
 .eq-pre .eq-val { min-width: 56px; text-align: right; font-size: 14px; }
 
 /* While tags are being saved, the editor is visibly locked. */
-#s-tags.saving .tg-art-wrap, #s-tags.saving .tg-form { opacity: .5; pointer-events: none; }
+#s-tags.saving .tg-art-wrap, #s-tags.saving .tg-covers, #s-tags.saving .tg-form { opacity: .5; pointer-events: none; }
 
 .file-info { margin: 0 0 8px; max-height: 70vh; overflow-y: auto; font-size: 14px; }
 .file-info .fi-label { color: var(--muted); font-size: 12px; margin-top: 6px; }

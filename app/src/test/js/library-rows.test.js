@@ -104,21 +104,30 @@ test('folder rows have no badge or label saying they are folders', () => {
   assert.doesNotMatch(folder.text(), /folder/i);
 });
 
-test('folders and songs both have exactly one button: add to queue', () => {
+const isFolder = (row) => row.className.includes('folder');
+
+test('folders have play then add to queue; songs only add to queue', () => {
   const { byId } = browse();
   for (const row of rows(byId['lib-list'])) {
     const b = buttons(row);
-    assert.strictEqual(b.length, 1, 'no ⋮ or other buttons on ' + row.className);
-    assert.match(b[0].getAttribute('aria-label'), /to queue$/);
+    assert.strictEqual(b.length, isFolder(row) ? 2 : 1, 'no ⋮ or other buttons on ' + row.className);
+    if (isFolder(row)) assert.match(b[0].getAttribute('aria-label'), /^Play /);
+    assert.match(b[b.length - 1].getAttribute('aria-label'), /to queue$/);
   }
 });
 
-test('add to queue queues that row without opening or playing it', () => {
+test('the row buttons play or queue that row without opening it', () => {
   const { byId, calls } = browse();
   for (const row of rows(byId['lib-list'])) {
+    const b = buttons(row);
     calls.length = 0;
-    buttons(row)[0].listeners.click[0]({ stopPropagation() {} });
+    b[b.length - 1].listeners.click[0]({ stopPropagation() {} });
     assert.deepStrictEqual(calls.map((c) => c[0]), ['enqueue']);
+    if (isFolder(row)) {
+      calls.length = 0;
+      b[0].listeners.click[0]({ stopPropagation() {} });
+      assert.deepStrictEqual(calls.map((c) => c[0]), ['play']);
+    }
   }
 });
 
@@ -133,7 +142,7 @@ test('search results use the same rows, with no headings or counts', () => {
   const list = env.byId['lib-results'];
   assert.strictEqual(rows(list).length, 2, 'one row per result, nothing in between');
   assert.doesNotMatch(list.text(), /Folders|Songs|12/);
-  for (const row of rows(list)) assert.strictEqual(buttons(row).length, 1);
+  for (const row of rows(list)) assert.strictEqual(buttons(row).length, isFolder(row) ? 2 : 1);
 });
 
 test('messages at the bottom go away quickly; one with Undo stays a few seconds', () => {
@@ -191,7 +200,7 @@ test('inside a folder the line under the title has the path and Up, and no Play 
   assert.match(css, /\.lib-line \{[^}]*position: sticky/, 'stays at the top while the list scrolls');
 });
 
-test('queue changes made on the phone offer Undo; a replaced queue also gets the Previous queue line', () => {
+test('added songs offer Undo; a replaced or cleared queue gets only a short-lived line at the top', () => {
   const env = load();
   const ctx = vm.createContext(env.window);
   for (const f of ['format.js', 'sortable.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
@@ -199,9 +208,25 @@ test('queue changes made on the phone offer Undo; a replaced queue also gets the
   assert.ok(env.byId['q-prev'].hidden, 'adding shows only the snackbar');
   env.window.onUndoable('replace', 8);
   assert.ok(!env.byId['q-prev'].hidden);
-  assert.match(env.byId['q-prev-text'].textContent, /8 songs/);
+  assert.match(env.byId['q-prev-text'].textContent, /^8 tracks replaced$/);
   const src = fs.readFileSync(path.join(JS, 'queue.js'), 'utf8');
-  assert.match(src, /setTimeout\(hidePrevious, 60000\)/, 'the line goes away by itself after a minute');
+  env.window.onUndoable('clear', 1);
+  assert.ok(!env.byId['q-prev'].hidden);
+  assert.match(env.byId['q-prev-text'].textContent, /^1 track cleared$/);
+  assert.match(src, /}, 8000\)/, 'the line goes away by itself after a few seconds');
+  assert.doesNotMatch(src, /clear: 'Queue cleared'/, 'clearing has no snackbar');
+});
+
+test('the snackbar says how many songs were added', () => {
+  const env = load();
+  const ctx = vm.createContext(env.window);
+  const said = [];
+  env.window.R.ui.snack = (text, action) => said.push([text, !!action]);
+  for (const f of ['format.js', 'sortable.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
+  env.window.onSongsAdded('add', 12);
+  env.window.onSongsAdded('add', 1);
+  env.window.onSongsAdded('replace', 30);
+  assert.deepEqual(said, [['12 songs added to the queue', true], ['1 song added to the queue', true], ['30 songs added to new queue', false]]);
 });
 
 test('no how-to hints in the page text', () => {

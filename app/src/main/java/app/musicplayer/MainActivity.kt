@@ -462,9 +462,31 @@ class MainActivity : Activity() {
     private fun undoable(b: MediaBrowser, kind: String, change: () -> Unit) {
         val before = QueueSnapshot((0 until b.mediaItemCount).map { b.getMediaItemAt(it).mediaId }, b.currentMediaItemIndex, b.currentPosition)
         change()
+        if (kind != "clear") reportAdded(b, kind, before.ids.size)
         if (before.ids.isEmpty() && (kind == "replace" || kind == "clear")) return
         undoSnapshot = before
         js("window.onUndoable && onUndoable(${JSONObject.quote(kind)}, ${before.ids.size})")
+    }
+
+    /**
+     * Tells the page how many songs a change added, once the queue shows it: a folder or playlist is
+     * expanded by the service, so the count settles after the call.
+     */
+    private fun reportAdded(b: MediaBrowser, kind: String, beforeCount: Int) {
+        var done = false
+        fun report() {
+            if (done) return
+            done = true
+            val n = if (kind == "replace") b.mediaItemCount else b.mediaItemCount - beforeCount
+            if (n > 0) js("window.onSongsAdded && onSongsAdded(${JSONObject.quote(kind)}, $n)")
+        }
+        val listener = object : Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) { b.removeListener(this); report() }
+            }
+        }
+        b.addListener(listener)
+        main.postDelayed({ b.removeListener(listener); report() }, 1500)
     }
 
     private fun validIndex(i: Int, b: MediaBrowser) = i in 0 until minOf(b.mediaItemCount, MAX_INDEX)
@@ -616,13 +638,13 @@ class MainActivity : Activity() {
 
         // ---- Playlists ----
 
-        /** Every playlist: [{id, name, art}], art being the first song's id for its picture. */
+        /** Every playlist: [{id, name, art, device}], art being the first song's id for its picture; device ones are read only. */
         @JavascriptInterface fun playlists(): String {
             val idx = library.index()
             val list = JSONArray()
             playlists.list().forEach { p ->
                 val art = p.firstPath?.let { idx.trackAt(it) }?.let { library.songId(it) } ?: ""
-                list.put(JSONObject().put("id", p.id).put("name", p.name).put("art", art))
+                list.put(JSONObject().put("id", p.id).put("name", p.name).put("art", art).put("device", playlists.isDevice(p.id)))
             }
             return list.toString()
         }
@@ -647,7 +669,7 @@ class MainActivity : Activity() {
                 }
                 songs.put(o)
             }
-            return JSONObject().put("name", p.name).put("songs", songs).toString()
+            return JSONObject().put("name", p.name).put("songs", songs).put("device", playlists.isDevice(id)).toString()
         }
 
         /** Makes a playlist, with the song or folder [addId] in it if given; its id, or "" if it failed. */
@@ -717,6 +739,18 @@ class MainActivity : Activity() {
          * What the tag editor shows for a song (its tags) or a folder (how many songs, and the
          * artist and album when they're all the same).
          */
+        /** Makes [trackId]'s picture [folderId]'s cover (empty: the first one found); no file is changed. */
+        @JavascriptInterface fun setFolderCover(folderId: String, trackId: String) {
+            if (!MediaIds.isFolder(folderId) || !MediaIds.isValid(folderId)) return
+            if (trackId.isNotEmpty() && (!MediaIds.isTrack(trackId) || !MediaIds.isValid(trackId))) return
+            FolderCovers.set(folderId, trackId)
+            Library.forgetFolderArt(folderId)
+        }
+
+        /** How many albums a folder's songs are from, from the library index (no files read). */
+        @JavascriptInterface fun folderAlbums(id: String): Int =
+            if (!MediaIds.isFolder(id) || !MediaIds.isValid(id)) 0 else FolderCovers.albums(library.files(id, MAX_EDIT)).size
+
         @JavascriptInterface fun tagsOf(id: String): String {
             if (!MediaIds.isValid(id)) return "{}"
             tags.clearPicked()

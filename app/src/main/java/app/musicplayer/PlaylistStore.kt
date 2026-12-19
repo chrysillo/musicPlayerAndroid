@@ -6,12 +6,18 @@ import java.io.IOException
 
 /**
  * The user's playlists, one ".m3u8" file each (see [M3u]) in app storage. A playlist's id is its
- * file name without the extension. Calls are serialised, since the page and the service both use it.
+ * file name without the extension. Playlist files found elsewhere on the phone are listed too, read
+ * only, with ids of [DEVICE] and their MediaStore id. Calls are serialised, since the page and the
+ * service both use it.
  */
-class PlaylistStore(private val dir: File) {
-    constructor(context: Context) : this(File(context.applicationContext.filesDir, "playlists"))
+class PlaylistStore(private val dir: File, private val device: DevicePlaylists? = null) {
+    constructor(context: Context) : this(File(context.applicationContext.filesDir, "playlists"), DevicePlaylists(context))
 
     data class Summary(val id: String, val name: String, val firstPath: String?)
+
+    private fun deviceId(id: String): Long? = if (id.startsWith(DEVICE)) id.substring(DEVICE.length).toLongOrNull() else null
+
+    fun isDevice(id: String) = deviceId(id) != null
 
     private val lock = Any()
 
@@ -20,15 +26,20 @@ class PlaylistStore(private val dir: File) {
 
     /** Every playlist, by name. */
     fun list(): List<Summary> = synchronized(lock) {
-        (dir.listFiles { f -> f.isFile && f.name.endsWith(".m3u8") } ?: emptyArray()).mapNotNull { f ->
+        ((dir.listFiles { f -> f.isFile && f.name.endsWith(".m3u8") } ?: emptyArray()).mapNotNull { f ->
             val id = f.name.removeSuffix(".m3u8")
             read(id)?.let { Summary(id, it.name, it.entries.firstOrNull()?.path) }
-        }.sortedWith { a, b -> MediaIds.natural(a.name, b.name) }
+        } + device?.list().orEmpty().mapNotNull { d ->
+            read(DEVICE + d.id)?.let { Summary(DEVICE + d.id, it.name, it.entries.firstOrNull()?.path) }
+        }).sortedWith { a, b -> MediaIds.natural(a.name, b.name) }
     }
 
-    fun isEmpty(): Boolean = synchronized(lock) { dir.listFiles { f -> f.name.endsWith(".m3u8") }.isNullOrEmpty() }
+    fun isEmpty(): Boolean = synchronized(lock) {
+        dir.listFiles { f -> f.name.endsWith(".m3u8") }.isNullOrEmpty() && device?.list().isNullOrEmpty()
+    }
 
     fun read(id: String): M3u.Playlist? = synchronized(lock) {
+        deviceId(id)?.let { return device?.read(it) }
         val f = file(id)?.takeIf { it.isFile } ?: return null
         try { M3u.decode(f.readText(), id) } catch (e: IOException) { null }
     }
@@ -36,7 +47,7 @@ class PlaylistStore(private val dir: File) {
     /** Makes an empty playlist; its id, or null if it couldn't be written. */
     fun create(name: String): String? = synchronized(lock) {
         val clean = name.trim().take(80).ifEmpty { return null }
-        val stem = M3u.fileStem(clean)
+        val stem = M3u.fileStem(clean).let { if (it.startsWith(DEVICE)) "_$it" else it }
         var id = stem
         var n = 2
         while (File(dir, "$id.m3u8").exists()) id = "$stem ${n++}"
@@ -45,7 +56,7 @@ class PlaylistStore(private val dir: File) {
 
     fun rename(id: String, name: String): Boolean = update(id) { it.copy(name = name.trim().take(80).ifEmpty { it.name }) }
 
-    fun delete(id: String): Boolean = synchronized(lock) { file(id)?.delete() == true }
+    fun delete(id: String): Boolean = synchronized(lock) { !isDevice(id) && file(id)?.delete() == true }
 
     fun add(id: String, entries: List<M3u.Entry>): Boolean = update(id) { it.copy(entries = (it.entries + entries).take(MAX)) }
 
@@ -66,6 +77,7 @@ class PlaylistStore(private val dir: File) {
     }
 
     private fun update(id: String, change: (M3u.Playlist) -> M3u.Playlist): Boolean = synchronized(lock) {
+        if (isDevice(id)) return false
         val p = read(id) ?: return false
         write(id, change(p))
     }
@@ -84,6 +96,8 @@ class PlaylistStore(private val dir: File) {
     }
 
     companion object {
+        // Ids of playlist files found on the phone; no file name made by [M3u.fileStem] starts so.
+        const val DEVICE = "@dev"
         // Most songs in one playlist, as for the queue.
         const val MAX = QueueState.MAX_TRACKS
     }

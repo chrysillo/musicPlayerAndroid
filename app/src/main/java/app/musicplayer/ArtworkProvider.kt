@@ -15,7 +15,7 @@ import java.io.IOException
 
 /**
  * Serves artwork to Android Auto and other controllers. A track's picture is the one embedded in it
- * (or its album's); a folder's is the first one found among its subfolders' tracks. Extracted once into the cache. Not
+ * (or its album's); a folder's is the one chosen for it, else the first one found among its subfolders' tracks. Extracted once into the cache. Not
  * exported: controllers get read access by a grant from [PlaybackService].
  */
 class ArtworkProvider : ContentProvider() {
@@ -27,7 +27,12 @@ class ArtworkProvider : ContentProvider() {
         // Bumped when what's served for an id changes, since Android Auto caches pictures (and failures) by URI.
         private const val VERSION = "2"
 
-        fun uriFor(mediaId: String): Uri = BASE.buildUpon().appendPath(mediaId).appendQueryParameter("v", VERSION).build()
+        fun uriFor(mediaId: String): Uri {
+            val b = BASE.buildUpon().appendPath(mediaId).appendQueryParameter("v", VERSION)
+            // A folder's chosen cover is part of its URI, so a new choice isn't served from Android Auto's cache.
+            if (MediaIds.isFolder(mediaId)) FolderCovers.get(mediaId)?.let { b.appendQueryParameter("c", Covers.cacheName(it)) }
+            return b.build()
+        }
 
         /** For the phone's own page, which draws its own fallback: no picture means not found. */
         fun uriForPage(mediaId: String): Uri = uriFor(mediaId).buildUpon().appendQueryParameter(NO_PLACEHOLDER, "1").build()
@@ -38,7 +43,10 @@ class ArtworkProvider : ContentProvider() {
         val PLAY_ALL_URI: Uri = BASE.buildUpon().appendPath(PLAY_ALL).build()
     }
 
-    override fun onCreate() = true
+    override fun onCreate(): Boolean {
+        context?.let(FolderCovers::init)
+        return true
+    }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("Read only")
@@ -56,6 +64,11 @@ class ArtworkProvider : ContentProvider() {
         // Only tracks in the music library, and folders holding them.
         val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
         val folder = MediaIds.isFolder(id)
+        // A cover chosen for the folder comes first; should its song be gone, the first one found is used.
+        if (folder) FolderCovers.get(id)?.let { chosen ->
+            val track = MediaIds.uriOf(chosen)?.let(Uri::parse)
+            if (track != null) try { return open(dir, track) } catch (e: FileNotFoundException) { /* fall back */ }
+        }
         if (folder) Library.folderArt(id)?.let { known ->
             if (known == Uri.EMPTY) throw FileNotFoundException()
             try { return open(dir, known) } catch (e: FileNotFoundException) { Library.forgetFolderArt(id) }

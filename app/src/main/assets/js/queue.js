@@ -93,6 +93,7 @@
     $('q-more').hidden = items.length === 0;
     $('q-sub').hidden = items.length === 0;
     $('q-search').hidden = items.length === 0;
+    $('q-clear').hidden = items.length === 0;
     filter();
     if (R.player) R.player.upNext(nowAt >= 0 && nowAt < items.length - 1 ? items[nowAt + 1] : null);
     progress(lastPos, lastDur);
@@ -138,23 +139,33 @@
   // ---- Undo ----
 
   // From native, after a change it can take back: a tap replaced the queue ("replace", n songs before),
-  // songs were added ("add", "next"), or it was cleared ("clear"). The snackbar offers Undo; a replaced
-  // queue gets no snackbar, only a line at the top of the queue for a minute.
-  const UNDO_TEXT = { add: 'Added to queue', next: 'Playing next', clear: 'Queue cleared' };
+  // songs were added ("add", "next"), or it was cleared ("clear"). Adding gets a snackbar with Undo; a
+  // replaced or cleared queue gets no snackbar, only a line at the top of the queue for a few seconds.
   let prevTimer = 0;
   window.onUndoable = function (kind, n) {
     hidePrevious();
-    if (kind !== 'replace') {
-      R.ui.snack(UNDO_TEXT[kind] || 'Queue changed', { label: 'Undo', run: () => { hidePrevious(); Android.undo(); } });
-      return;
-    }
-    $('q-prev-text').textContent = 'Previous queue · ' + n + (n === 1 ? ' song' : ' songs');
-    $('q-prev').hidden = false;
-    prevTimer = setTimeout(hidePrevious, 60000);
+    if (kind !== 'replace' && kind !== 'clear') return;   // their snackbar comes with the count, below
+    $('q-prev-text').textContent = n + (n === 1 ? ' track ' : ' tracks ') + (kind === 'clear' ? 'cleared' : 'replaced');
+    const box = $('q-prev');
+    box.classList.remove('out');
+    box.hidden = false;
+    prevTimer = setTimeout(() => {
+      box.classList.add('out');
+      prevTimer = setTimeout(hidePrevious, 250);
+    }, 8000);
+  };
+
+  // From native, once the queue shows how many songs a change added.
+  window.onSongsAdded = function (kind, n) {
+    const songs = n + (n === 1 ? ' song' : ' songs');
+    if (kind === 'replace') { R.ui.snack(songs + ' added to new queue'); return; }
+    const text = kind === 'next' ? songs + ' playing next' : songs + ' added to the queue';
+    R.ui.snack(text, { label: 'Undo', run: () => { hidePrevious(); Android.undo(); } });
   };
 
   function hidePrevious() {
     clearTimeout(prevTimer);
+    $('q-prev').classList.remove('out');
     $('q-prev').hidden = true;
   }
 
@@ -214,9 +225,9 @@
       filter();
     });
     $('q-more').addEventListener('click', () => R.ui.sheet(null, [
-      { label: 'Save as playlist', icon: 'list', run: () => R.ui.ask('Save as playlist', '', 'Save', (name) => Android.saveQueue(name)) },
-      { label: 'Clear queue', icon: 'close', danger: true, run: () => Android.clearQueue() }
+      { label: 'Save as playlist', icon: 'list', run: () => R.ui.ask('Save as playlist', '', 'Save', (name) => Android.saveQueue(name)) }
     ]));
+    $('q-clear').addEventListener('click', () => Android.clearQueue());
     $('q-prev-restore').addEventListener('click', () => { hidePrevious(); Android.undo(); });
     $('q-prev-close').addEventListener('click', () => { hidePrevious(); Android.forgetUndo(); });
     let last = 'library';

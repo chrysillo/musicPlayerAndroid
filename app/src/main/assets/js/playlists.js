@@ -28,6 +28,7 @@
     if (!p.name) { open = null; render(); return; }
     open.name = p.name;
     $('pl-title').textContent = p.name;
+    open.device = !!p.device;
     p.songs.forEach((s) => rows.appendChild(songRow(s)));
     $('pl-actions').hidden = !p.songs.some((s) => s.id);
     $('pl-empty').hidden = true;
@@ -37,12 +38,18 @@
     const li = el('li', 'row folder');
     li.appendChild(art(p.art || null, 'list'));
     li.appendChild(el('span', 'name', p.name));
-    const menu = () => sheet(p.name, [
+    const items = [
       { label: 'Play', icon: 'play', run: () => Android.playPlaylist(p.id, 0) },
-      { label: 'Add to queue', icon: 'addq', run: () => Android.enqueuePlaylist(p.id) },
-      { label: 'Rename', icon: 'edit', run: () => rename(p) },
-      { label: 'Delete playlist', icon: 'close', danger: true, run: () => remove(p) }
-    ]);
+      { label: 'Add to queue', icon: 'addq', run: () => Android.enqueuePlaylist(p.id) }
+    ];
+    // Playlist files found on the phone are played as they are, not changed.
+    if (!p.device) {
+      items.push(
+        { label: 'Rename', icon: 'edit', run: () => rename(p) },
+        { label: 'Delete playlist', icon: 'close', danger: true, run: () => remove(p) }
+      );
+    }
+    const menu = () => sheet(p.name, items);
     onHold(li, menu);
     li.addEventListener('click', () => { open = { id: p.id, name: p.name }; render(); body().scrollTop = 0; });
     return li;
@@ -58,11 +65,14 @@
     if (sub) name.appendChild(el('small', null, sub));
     li.appendChild(name);
     li.appendChild(el('span', 'q-dur', s.dur > 0 ? R.format.time(s.dur) : ''));
-    li.appendChild(sort.grip(li, s.i));
     const id = open.id;
-    const out = () => { Android.removeFromPlaylist(id, s.i); render(); };
-    li.appendChild(iconButton('close', 'Remove ' + s.name + ' from playlist', out));
-    const items = [{ label: 'Remove from playlist', icon: 'close', run: out }];
+    const items = [];
+    if (!open.device) {
+      li.appendChild(sort.grip(li, s.i));
+      const out = () => { Android.removeFromPlaylist(id, s.i); render(); };
+      li.appendChild(iconButton('close', 'Remove ' + s.name + ' from playlist', out));
+      items.push({ label: 'Remove from playlist', icon: 'close', run: out });
+    }
     if (s.id) {
       items.unshift(
         { label: 'Play next', icon: 'playnext', run: () => Android.playNext(s.id) },
@@ -74,7 +84,8 @@
       );
       li.addEventListener('click', () => Android.playPlaylist(id, s.i));
     }
-    sort.hold(li, s.i, () => sheet(s.name, items));
+    if (open.device) onHold(li, () => { if (items.length) sheet(s.name, items); });
+    else sort.hold(li, s.i, () => sheet(s.name, items));
     return li;
   }
 
@@ -100,7 +111,7 @@
 
   // From any song or folder menu: pick a playlist for it, or make a new one with it in.
   function addTo(id, name) {
-    const items = list().map((p) => ({ label: p.name, icon: 'list', run: () => Android.addToPlaylist(p.id, id) }));
+    const items = list().filter((p) => !p.device).map((p) => ({ label: p.name, icon: 'list', run: () => Android.addToPlaylist(p.id, id) }));
     items.push({ label: 'New playlist', icon: 'plus', run: () => create(id) });
     sheet('Add ' + name + ' to', items);
   }

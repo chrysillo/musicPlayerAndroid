@@ -58,6 +58,7 @@
       box.appendChild(b);
     });
     present(box, fromTop, null, 'scrim' + (fromTop ? ' top' : ''));
+    return box;
   }
 
   // A sheet of its own content (the tag lookup), from the bottom: swiping it down anywhere but on
@@ -88,6 +89,8 @@
     let drag = null;
     box.addEventListener('pointerdown', (e) => {
       if (scrolls && e.target.closest && e.target.closest(scrolls)) return;
+      // A slider in it (the sleep timer's) drags its thumb, not the sheet.
+      if (e.target.closest && e.target.closest('input[type=range]')) return;
       drag = { y: e.clientY, id: e.pointerId, d: 0, on: false };
     });
     box.addEventListener('pointermove', (e) => {

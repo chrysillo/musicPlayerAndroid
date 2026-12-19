@@ -123,15 +123,15 @@
     return min + ' min left';
   }
 
-  // A slider from 5 minutes to 2 hours in steps of 5, starting at the last time used.
+  // A slider from 5 to 60 minutes in steps of 5, starting at the last time used.
   function openSleep() {
     const st = sleepState();
     const on = st.end !== 0;
     const { el } = R.ui;
-    const items = [{ label: 'Start', icon: 'moon', run: () => { localStorage.sleepMin = slider.value; Android.setSleep(+slider.value); } }];
-    if (on) items.push({ label: 'Turn off', icon: 'close', run: () => { Android.setSleep(0); } });
-    R.ui.sheet(on ? 'Sleep timer · ' + sleepLeft(st) : 'Sleep timer', items);
-    const box = document.querySelector('.scrim .sheet');
+    const items = [{ label: 'Start', icon: 'moon', run: () => { localStorage.sleepMin = slider.value; Android.setSleep(+slider.value); R.ui.snack('Sleep timer set for ' + slider.value + ' min'); } }];
+    if (on) items.push({ label: 'Turn off', icon: 'close', run: () => { Android.setSleep(0); R.ui.snack('Sleep timer off'); } });
+    // The sheet it was opened from may still be sliding away, so add to this one, not the first found.
+    const box = R.ui.sheet(on ? 'Sleep timer · ' + sleepLeft(st) : 'Sleep timer', items);
     const first = box.querySelector('.sheet-item');
 
     const pick = el('div', 'sleep-pick');
@@ -139,14 +139,14 @@
     const slider = el('input', 'seek');
     slider.type = 'range';
     slider.min = 5;
-    slider.max = 120;
+    slider.max = 60;
     slider.step = 5;
-    slider.value = localStorage.sleepMin || 30;
+    slider.value = Math.min(+localStorage.sleepMin || 30, 60);
     slider.setAttribute('aria-label', 'Minutes');
     const paint = () => {
       const m = +slider.value;
       value.textContent = m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
-      slider.style.setProperty('--p', ((m - 5) / 115 * 100) + '%');
+      slider.style.setProperty('--p', ((m - 5) / 55 * 100) + '%');
     };
     slider.addEventListener('input', paint);
     paint();

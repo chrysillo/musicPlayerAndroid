@@ -100,9 +100,10 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.addListener(Events())
-        // A timer doesn't outlive the player it was set for.
-        sleepPrefs.edit().putLong(SLEEP_END, 0).apply()
+        // A timer set before the player started counts from now; one that ran out or was waiting on a song is done.
+        if (sleepEnd() == SLEEP_WAITING || sleepEnd() in 1..System.currentTimeMillis()) clearSleep()
         sleepPrefs.registerOnSharedPreferenceChangeListener(sleepListener)
+        armSleep()
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

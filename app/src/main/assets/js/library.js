@@ -176,7 +176,7 @@
     if (searching) { const q = $('lib-q').value.trim(); if (q) Android.search(q); } else load();
   };
 
-  // A folder: its artwork, its name and an add-to-queue button; tapping goes in. Hold it for more.
+  // A folder: its artwork, its name, a play button and an add-to-queue button; tapping goes in. Hold it for more.
   // No labels, badges or counts saying it's a folder. onOpen: what tapping does (browsing by default).
   function folderRow(it, onOpen) {
     const li = el('li', 'row folder');
@@ -189,10 +189,13 @@
       { label: 'Play next', icon: 'playnext', run: () => Android.playNext(it.id) },
       { label: 'Add to queue', icon: 'addq', run: () => Android.enqueue(it.id) },
       { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, it.name) },
-      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
+      Android.folderAlbums(it.id) > 1
+        ? { label: 'Change cover image', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) }
+        : { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: it.name }) },
       { label: 'Rename folder', icon: 'edit', run: () => R.ui.ask('Rename folder', it.name, 'Rename', (name) => Android.renameFolder(it.id, name)) }
     ]);
-    // Adds the whole folder to the queue in one tap, as Android Auto offers beside each folder.
+    // Plays the whole folder, or adds it to the queue, in one tap.
+    li.appendChild(iconButton('play', 'Play ' + it.name, () => Android.play(it.id)));
     li.appendChild(iconButton('addq', 'Add ' + it.name + ' to queue', () => Android.enqueue(it.id)));
     onHold(li, menu);
     li.addEventListener('click', onOpen || (() => open(it.id, it.name)));
