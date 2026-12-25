@@ -18,6 +18,7 @@ The full specification is in [MVP_SPEC.md](MVP_SPEC.md). Items are removed once 
 - [ ] Handle unsupported codecs and files gracefully (skip, toast, mark unplayable)
 
 ## Next
+- [ ] Crossfade between songs, 0 (off) to 12 seconds, set in Settings: built. To confirm by ear on the phone and in the car, with songs on the SD card
 - [ ] Edit a song's tags and artwork (title, artist, album, year, genre, picture from the phone), or a whole folder's at once, written into the files with jaudiotagger. Built; saving a song checked on the phone. Folder edits checked on the phone too. Tags can be looked up online too (iTunes and MusicBrainz, from the tags or the file name): picking a match fills the form and replaces the cover, each changed field and the cover showing what it was so it can be put back. Genre is editable, with suggestions (its current genre, the picked lookup match's, and those of the other songs in its folder). To confirm: a FLAC and an M4A file, saving a cover taken from a match, and a lookup on a song tagged "Track 01"
 - [ ] Equaliser: presets Original (no EQ), Bass, Vocal, Metal and a remembered Custom curve, 10 band sliders (31 Hz to 16 kHz, ±12 dB), a preamp and Reset to original; applied in the playback service (phone, car, Bluetooth). To confirm the new presets by ear
 - [ ] Winamp-style shuffle extras: re-mix part of the order each time the queue loops (like the "shuffle morph rate"), and keep songs by the same artist or album from playing back to back
