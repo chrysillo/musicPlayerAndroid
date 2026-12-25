@@ -89,11 +89,13 @@ Bluetooth is treated as part of the playback experience, not only as an audio ou
 
 ## 6. Buffering and playback reliability
 
-- **Buffer sizes:** `DefaultLoadControl.Builder().setBufferDurationsMs(min = 30_000, max = 60_000, bufferForPlayback = 1_000, bufferForPlaybackAfterRebuffer = 2_000)`.
-  - The files are local, so these keep starting and seeking fast while holding a minute of audio ahead.
+- **Buffer sizes:** `DefaultLoadControl.Builder().setBufferDurationsMs(min = 60_000, max = 180_000, bufferForPlayback = 1_000, bufferForPlaybackAfterRebuffer = 5_000)`.
+  - The files are local, but an SD card can stall for seconds, so these keep starting and seeking fast while holding one to three minutes of audio ahead.
   - Tune the values on real devices.
-  - Memory budget: about 20 MB for the target buffer (`setTargetBufferBytes`), because FLAC at high resolution is large.
+  - Memory budget: about 40 MB for the target buffer (`setTargetBufferBytes`), because FLAC at high resolution is large.
 - **Preloading and gaps:** the whole queue is in the player's playlist, so ExoPlayer prepares the next item ahead of time and plays MP3 and AAC gaplessly where the encoder delay and padding are tagged.
+- **Next song:** once the current song has enough, the first 10 s of the next are read too (`PreloadConfiguration`), so Next doesn't wait for the card.
+- **SD card contention:** covers are read from the songs one at a time and wait while the player is short of audio (`CardReads`).
 - **Screen off:** `setWakeMode(C.WAKE_MODE_LOCAL)`. The player runs in the foreground service, so it isn't throttled.
 - **Main thread:** no library scanning or artwork decoding on the player's thread or the main thread while playing.
 - **What the app can't fix:** stutter in the Bluetooth link itself (radio interference, codec bitrate, the head unit's own buffer) happens after the audio leaves the app. The spec records this as Known debt and tests for it, rather than claiming to fix it.

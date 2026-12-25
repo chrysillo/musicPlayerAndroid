@@ -121,19 +121,25 @@ class ArtworkProvider : ContentProvider() {
         val name = Covers.cacheName(track.toString())
         val file = File(dir, "$name.jpg")
         val none = File(dir, "$name.none")
-        if (none.exists()) throw FileNotFoundException()
-        if (!file.exists()) {
-            val bytes = picture(track)
-            if (bytes == null) {
-                // Remembered, so a track without a picture isn't read again for every list.
-                none.createNewFile()
-                throw FileNotFoundException()
-            }
-            val tmp = File(dir, "$name.tmp")
-            tmp.writeBytes(bytes)
-            tmp.renameTo(file)
-        }
+        // Reading the song itself gives way to playback; pictures already in the cache don't wait.
+        if (!file.exists() && !none.exists()) CardReads.shared.afterPlayback { extract(track, dir, name, file, none) }
+        if (!file.exists()) throw FileNotFoundException()
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    /** Puts [track]'s picture in the cache as [file], or leaves [none] if it hasn't one. */
+    private fun extract(track: Uri, dir: File, name: String, file: File, none: File) {
+        // Another request for the same picture may have fetched it while this one waited.
+        if (file.exists() || none.exists()) return
+        val bytes = picture(track)
+        if (bytes == null) {
+            // Remembered, so a track without a picture isn't read again for every list.
+            none.createNewFile()
+            return
+        }
+        val tmp = File(dir, "$name.tmp")
+        tmp.writeBytes(bytes)
+        tmp.renameTo(file)
     }
 
     private fun picture(track: Uri): ByteArray? {
