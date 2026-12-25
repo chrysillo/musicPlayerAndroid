@@ -97,10 +97,34 @@ class Library(context: Context) {
         // One build at a time: the page, the service and the artwork provider can all ask at once.
         synchronized(Library::class) {
             index?.let { return it }
-            val built = if (hasAccess()) LibraryIndex(query(), volumes()) else LibraryIndex(emptyList(), emptyList())
+            val built = build()
             index = built
             return built
         }
+    }
+
+    private fun build() = if (hasAccess()) LibraryIndex(query(), volumes()) else LibraryIndex(emptyList(), emptyList())
+
+    /**
+     * Reads the library again, like clearCache(), but the old one keeps answering until the new one is
+     * ready, so neither the page nor the player waits for it. Takes a while; not on the main thread.
+     */
+    fun reload() {
+        synchronized(Library::class) { index = build() }
+        unplayable.clear()
+        folderArt.clear()
+    }
+
+    /** The genres Android has for [tracks], one per song that has one, without opening the files. */
+    fun genres(tracks: List<LibraryIndex.Track>): List<String> {
+        if (Build.VERSION.SDK_INT < 30 || tracks.isEmpty()) return emptyList()
+        val ids = tracks.joinToString(",") { it.id.toString() }
+        val out = ArrayList<String>()
+        app.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Audio.Media.GENRE),
+            "${MediaStore.Audio.Media._ID} IN ($ids)", null, null
+        )?.use { c -> while (c.moveToNext()) c.getString(0)?.let(out::add) }
+        return out
     }
 
     private fun query(): List<LibraryIndex.Track> {

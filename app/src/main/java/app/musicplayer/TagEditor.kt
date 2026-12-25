@@ -86,25 +86,19 @@ class TagEditor(private val ctx: Context) {
                 requireNotNull(out) { "Can't write the file" }
                 copy.inputStream().use { it.copyTo(out) }
             }
-            // Read back what's on disk now: a write that silently didn't land isn't reported as saved.
-            val readBack = File.createTempFile("check", ".$ext", dir)
-            try {
-                ctx.contentResolver.openInputStream(uri).use { input ->
-                    requireNotNull(input) { "Can't read the file back" }
-                    readBack.outputStream().use { input.copyTo(it) }
-                }
-                val back = AudioFileIO.read(readBack).tag
-                val art = back?.firstArtwork?.binaryData
-                when {
-                    edit.art != null -> check(art != null && art.contentEquals(edit.art)) { "New picture didn't stick" }
-                    edit.removeArt -> check(art == null) { "Picture wasn't removed" }
-                }
-                for ((name, value) in edit.fields) {
-                    val key = FIELDS[name] ?: continue
-                    check((back?.getFirst(key) ?: "") == value.trim()) { "$name didn't stick" }
-                }
-            } finally {
-                readBack.delete()
+            // Check what's on disk now: a write that silently didn't land isn't reported as saved. Only the
+            // size and the tags are read, not the whole song again, which on an SD card takes seconds.
+            val written = File(path)
+            check(written.length() == copy.length()) { "The file wasn't written whole" }
+            val back = AudioFileIO.read(written).tag
+            val art = back?.firstArtwork?.binaryData
+            when {
+                edit.art != null -> check(art != null && art.contentEquals(edit.art)) { "New picture didn't stick" }
+                edit.removeArt -> check(art == null) { "Picture wasn't removed" }
+            }
+            for ((name, value) in edit.fields) {
+                val key = FIELDS[name] ?: continue
+                check((back?.getFirst(key) ?: "") == value.trim()) { "$name didn't stick" }
             }
         } finally {
             copy.delete()
