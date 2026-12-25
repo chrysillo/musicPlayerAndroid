@@ -9,7 +9,9 @@
   const NUMERIC = ['year'];
 
   let target = null; // { id, name }
-  let info = null;   // what tagsOf() answered
+  let info = null;   // what tagsOf() answered, then onTagFields() too
+  let request = 0;   // the latest readTags() asked for
+  let unread = false; // its answer hasn't come yet
   let art = 'keep';  // 'keep' | 'new' | 'remove'
   let saving = false;
   let loadingArt = false; // a picture from the phone or online is still being loaded
@@ -76,9 +78,7 @@
     ['tg-lookup', 'tg-note', 'tg-form', 'tg-save'].forEach((id) => { $(id).hidden = albums; });
     showCovers();
     $('tg-title').textContent = albums ? 'Change cover image' : folder ? 'Edit folder' : 'Edit tags';
-    $('tg-note').textContent = folder
-      ? 'Changes apply to all ' + info.count + ' songs in "' + it.name + '" and its subfolders. Empty fields are left as they are.'
-      : (info.readError ? "Couldn't read this file's tags; saving may not work. " : '') + (info.file || '');
+    showNote();
     const form = $('tg-form');
     form.textContent = '';
     (albums ? [] : folder ? FOLDER_FIELDS : Object.keys(LABELS)).forEach((k) => {
@@ -86,8 +86,6 @@
       label.appendChild(el('span', 'muted', LABELS[k]));
       const input = document.createElement('input');
       input.name = k;
-      input.value = (info.fields && info.fields[k]) || '';
-      input.defaultValue = input.value;
       if (NUMERIC.includes(k)) input.inputMode = 'numeric';
       input.enterKeyHint = 'done';
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
@@ -127,7 +125,39 @@
     setSaving(false);
     setLoading(false);
     R.ui.show('tags');
+    // The screen is up already; the fields fill in once the files, perhaps many on a slow card, are read.
+    unread = false;
+    request++;
+    if (!albums) readTags();
   }
+
+  function readTags() {
+    unread = true;
+    Android.readTags(target.id, ++request);
+  }
+
+  function showNote() {
+    $('tg-note').textContent = info.folder
+      ? 'Changes apply to all ' + info.count + ' songs in "' + target.name + '" and its subfolders. Empty fields are left as they are.'
+      : (info.readError ? "Couldn't read this file's tags; saving may not work. " : '') + (info.file || '');
+  }
+
+  // From native: the tags the open editor asked for. A field already typed in keeps what was typed.
+  window.onTagFields = function (n, read) {
+    if (n !== request || !unread) return;
+    unread = false;
+    info.readError = read.readError;
+    if (read.guess) info.guess = read.guess;
+    showNote();
+    document.querySelectorAll('#tg-form input').forEach((i) => {
+      const v = (read.fields && read.fields[i.name]) || '';
+      const typed = i.value !== i.defaultValue;
+      const value = i.value;
+      i.defaultValue = v;
+      i.value = typed ? value : v;
+      markChanged(i);
+    });
+  };
 
   function save() {
     if (!target || busy()) return;
@@ -367,6 +397,8 @@
       b.setAttribute('aria-label', c.album || 'Album');
       const img = new Image();
       img.alt = '';
+      // Up to a hundred covers: only those in view are read from the card.
+      img.loading = 'lazy';
       // The album's next song is tried when one has no picture; an album with none isn't offered.
       let n = 0;
       img.onerror = () => { if (++n < c.ids.length) img.src = R.ui.artUrl(c.ids[n]); else b.remove(); };
@@ -431,6 +463,8 @@
     if (!saving) return;
     setSaving(false);
     if (ok) close();
+    // A save stops the reading; the editor stays open, so its fields are still wanted.
+    else if (unread) readTags();
   };
 
   function init() {

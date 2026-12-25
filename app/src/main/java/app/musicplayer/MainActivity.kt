@@ -55,8 +55,7 @@ class MainActivity : Activity() {
         private const val REQ_DELETE = 4
         private const val REQ_TREE = 5
 
-        /** The most songs one folder edit changes. */
-        private const val MAX_EDIT = 500
+        private const val MAX_EDIT = TagSession.MAX_FILES
         // Most queue positions accepted from the page.
         private const val MAX_INDEX = QueueState.MAX_TRACKS * 2
         private const val TICK_MS = 500L
@@ -249,7 +248,18 @@ class MainActivity : Activity() {
 
     // ---- Editing tags ----
 
-    private val tags by lazy { TagSession(this, library, ::js, ::toast) }
+    private val tags by lazy { TagSession(this, library, ::js, ::toast, ::reopen) }
+
+    /**
+     * A song's file was rewritten in place. If the player has it open (it's playing, or next, which
+     * is opened early), it would go on at the wrong place in the new file, so it opens it again where it was.
+     */
+    private fun reopen(id: String) = main.post {
+        val b = browser ?: return@post
+        if (b.playbackState != Player.STATE_READY && b.playbackState != Player.STATE_BUFFERING) return@post
+        val next = b.nextMediaItemIndex
+        if (b.currentMediaItem?.mediaId == id || (next != C.INDEX_UNSET && b.getMediaItemAt(next).mediaId == id)) { b.stop(); b.prepare() }
+    }
 
     // A song waiting for Android's permission to move it to the trash.
     private var pendingDelete: String? = null
@@ -735,10 +745,6 @@ class MainActivity : Activity() {
             if (validIndex(from, b) && validIndex(to, b)) b.moveMediaItem(from, to)
         }
 
-        /**
-         * What the tag editor shows for a song (its tags) or a folder (how many songs, and the
-         * artist and album when they're all the same).
-         */
         /** Makes [trackId]'s picture [folderId]'s cover (empty: the first one found); no file is changed. */
         @JavascriptInterface fun setFolderCover(folderId: String, trackId: String) {
             if (!MediaIds.isFolder(folderId) || !MediaIds.isValid(folderId)) return
@@ -751,10 +757,19 @@ class MainActivity : Activity() {
         @JavascriptInterface fun folderAlbums(id: String): Int =
             if (!MediaIds.isFolder(id) || !MediaIds.isValid(id)) 0 else FolderCovers.albums(library.files(id, MAX_EDIT)).size
 
+        /**
+         * What the tag editor opens with for a song or folder: { folder, count, file, guess, covers }. The
+         * page waits for this, so no file is read; the tags come from [readTags].
+         */
         @JavascriptInterface fun tagsOf(id: String): String {
             if (!MediaIds.isValid(id)) return "{}"
             tags.clearPicked()
             return tags.describe(id, library.files(id, MAX_EDIT)).toString()
+        }
+
+        /** Reads the tags behind [tagsOf]; answers onTagFields(request, { fields, guess, readError }) unless a later request came. */
+        @JavascriptInterface fun readTags(id: String, request: Int) {
+            if (MediaIds.isValid(id)) tags.readFields(id, request)
         }
 
         /** What's known about a song's file on disk, as [[label, value], ...] for the details dialog. */
@@ -792,10 +807,10 @@ class MainActivity : Activity() {
         /** Whether covers can be looked up online now: only on Wi-Fi. */
         @JavascriptInterface fun onWifi(): Boolean = online.onWifi()
 
-        /** Genre options for the editor: answers onGenreOptions(list), read off the main thread. */
+        /** Genre options for the editor, from Android's media library: answers onGenreOptions(id, list). */
         @JavascriptInterface fun genreOptions(id: String) {
             if (!MediaIds.isValid(id)) return
-            tags.execute {
+            tags.lookUp {
                 val list = try { tags.genres(id, library.files(id, MAX_EDIT)) } catch (e: Exception) { org.json.JSONArray() }
                 js("window.onGenreOptions && onGenreOptions(${JSONObject.quote(id)}, $list)")
             }
@@ -806,7 +821,7 @@ class MainActivity : Activity() {
          * onTagResults(list, message), list null when nothing could be asked.
          */
         @JavascriptInterface fun lookupTags(artist: String, title: String, albumName: String, album: Boolean) {
-            tags.execute {
+            tags.online {
                 val (list, message) = try {
                     if (!online.onWifi()) null to "Connect to Wi-Fi to look up tags"
                     else {
@@ -826,7 +841,7 @@ class MainActivity : Activity() {
 
         /** Downloads the chosen online cover into the edit, as if picked from the phone. */
         @JavascriptInterface fun useOnlineArtwork(groupId: String) {
-            tags.execute {
+            tags.online {
                 try {
                     if (!online.onWifi()) throw IllegalStateException()
                     val bytes = online.download(groupId)
@@ -921,27 +936,42 @@ class MainActivity : Activity() {
             val fields = TagEditor.FIELDS.keys.filter { fieldsJson.has(it) }.associateWith { fieldsJson.optString(it).take(500) }
             val artMode = req.optString("art", "keep")
             val edit = TagEditor.Edit(fields, if (artMode == "new") tags.picked else null, artMode == "remove")
-            val files = library.files(id, MAX_EDIT)
-            if (files.isEmpty() || (fields.isEmpty() && edit.art == null && !edit.removeArt)) {
+            if (fields.isEmpty() && edit.art == null && !edit.removeArt) { tags.finish(false); return }
+            if (Build.VERSION.SDK_INT < 30) {
+                toast("Editing tags needs Android 11 or newer")
                 tags.finish(false)
                 return
             }
-            main.post {
-                if (Build.VERSION.SDK_INT < 30) {
-                    toast("Editing tags needs Android 11 or newer")
-                    tags.finish(false)
-                    return@post
+            // Android checks every file before it answers, so neither the page nor the UI waits for it.
+            try {
+                tags.execute {
+                    val pi = try {
+                        val files = library.files(id, MAX_EDIT)
+                        if (files.isEmpty()) { tags.finish(false); return@execute }
+                        android.provider.MediaStore.createWriteRequest(contentResolver, files.map { library.contentUri(it.id) })
+                    } catch (e: Exception) {
+                        toast("Couldn't ask to modify the files")
+                        tags.finish(false)
+                        return@execute
+                    }
+                    main.post { askToWrite(id, edit, pi) }
                 }
-                pendingEdit = id to edit
-                val pi = android.provider.MediaStore.createWriteRequest(contentResolver, files.map { library.contentUri(it.id) })
-                try {
-                    @Suppress("DEPRECATION")
-                    startIntentSenderForResult(pi.intentSender, REQ_WRITE, null, 0, 0, 0)
-                } catch (e: Exception) {
-                    pendingEdit = null
-                    toast("Couldn't ask to modify the files")
-                    tags.finish(false)
-                }
+            } catch (e: java.util.concurrent.RejectedExecutionException) {
+                tags.finish(false)
+            }
+        }
+
+        private fun askToWrite(id: String, edit: TagEditor.Edit, pi: android.app.PendingIntent) {
+            // The activity went away meanwhile; the save must not stay locked.
+            if (isDestroyed) { tags.finish(false); return }
+            pendingEdit = id to edit
+            try {
+                @Suppress("DEPRECATION")
+                startIntentSenderForResult(pi.intentSender, REQ_WRITE, null, 0, 0, 0)
+            } catch (e: Exception) {
+                pendingEdit = null
+                toast("Couldn't ask to modify the files")
+                tags.finish(false)
             }
         }
 
