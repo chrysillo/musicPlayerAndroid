@@ -49,6 +49,21 @@
   document.addEventListener('theme', renderTheme);
   renderTheme();
 
+  // ---- Crossfade: whole seconds, 0 is off; applies as the slider moves ----
+
+  function showCrossfade() {
+    const n = Number($('set-crossfade').value);
+    const text = n === 0 ? 'Off' : n + ' s';
+    $('set-crossfade-val').textContent = text;
+    $('set-crossfade').setAttribute('aria-valuetext', n === 0 ? 'Off' : n === 1 ? '1 second' : n + ' seconds');
+  }
+  try { $('set-crossfade').value = Android.crossfade(); } catch (e) { $('set-crossfade').value = 0; }
+  $('set-crossfade').addEventListener('input', () => {
+    showCrossfade();
+    Android.setCrossfade(Number($('set-crossfade').value));
+  });
+  showCrossfade();
+
   // ---- Music folders, the library and the equaliser ----
 
 
