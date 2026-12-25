@@ -72,27 +72,44 @@ object Eq {
         )
     }
 
-    /** The filters for one stream; feeds interleaved float samples through every band of every channel. */
-    class Filter(private val channels: Int, sampleRate: Int, state: State) {
-        private val pre = 10.0.pow(state.preamp / 20.0)
+    /**
+     * The filters for one stream; feeds interleaved float samples through every band of every channel.
+     * One band at a time over the whole piece, so its few numbers stay at hand: this runs for every
+     * sample of every song while a preset is on.
+     */
+    class Filter(private val channels: Int, private val sampleRate: Int, state: State) {
+        private val pre = 10.0.pow(state.preamp / 20.0).toFloat()
         private val coeffs = BANDS.indices.mapNotNull { coefficients(BANDS[it], state.gains[it], sampleRate) }
-        // Per band, per channel: x1, x2, y1, y2.
-        private val mem = Array(coeffs.size) { DoubleArray(channels * 4) }
+        // What each band of each channel carries over from one sample to the next.
+        private val mem = DoubleArray(coeffs.size * channels * 2)
+
+        fun fits(channels: Int, sampleRate: Int) = this.channels == channels && this.sampleRate == sampleRate
 
         fun process(samples: FloatArray, count: Int) {
-            for (i in 0 until count) {
-                val ch = i % channels
-                var x = samples[i] * pre
-                for (b in coeffs.indices) {
-                    val c = coeffs[b]
-                    val m = mem[b]
-                    val o = ch * 4
-                    val y = c[0] * x + c[1] * m[o] + c[2] * m[o + 1] - c[3] * m[o + 2] - c[4] * m[o + 3]
-                    m[o + 1] = m[o]; m[o] = x; m[o + 3] = m[o + 2]; m[o + 2] = y
-                    x = y
-                }
-                samples[i] = x.coerceIn(-1.0, 1.0).toFloat()
+            if (pre != 1f) for (i in 0 until count) samples[i] *= pre
+            for (b in coeffs.indices) for (ch in 0 until channels) band(coeffs[b], (b * channels + ch) * 2, samples, ch, count)
+            for (i in 0 until count) samples[i] = samples[i].coerceIn(-1f, 1f)
+        }
+
+        private fun band(c: DoubleArray, at: Int, samples: FloatArray, first: Int, count: Int) {
+            val b0 = c[0]
+            val b1 = c[1]
+            val b2 = c[2]
+            val a1 = c[3]
+            val a2 = c[4]
+            var m1 = mem[at]
+            var m2 = mem[at + 1]
+            var i = first
+            while (i < count) {
+                val x = samples[i].toDouble()
+                val y = b0 * x + m1
+                m1 = b1 * x - a1 * y + m2
+                m2 = b2 * x - a2 * y
+                samples[i] = y.toFloat()
+                i += channels
             }
+            mem[at] = m1
+            mem[at + 1] = m2
         }
     }
 }

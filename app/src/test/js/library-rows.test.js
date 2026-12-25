@@ -13,7 +13,8 @@ class Node {
     this.tagName = tag; this.children = []; this.className = ''; this.textContent = '';
     this.hidden = false; this.attrs = {}; this.listeners = {}; this.scrollTop = 0; this.value = ''; this.dataset = {};
   }
-  appendChild(c) { this.children.push(c); return c; }
+  appendChild(c) { this.children.push(c); c.parentNode = this; return c; }
+  replaceWith(n) { const p = this.parentNode; p.children[p.children.indexOf(this)] = n; n.parentNode = p; }
   setAttribute(k, v) { this.attrs[k] = v; }
   getAttribute(k) { return this.attrs[k]; }
   focus() {}
@@ -166,6 +167,7 @@ test('the playing row in the queue keeps its artwork, with play or pause over it
   const env = load();
   const ctx = vm.createContext(env.window);
   for (const f of ['format.js', 'sortable.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
+  env.window.R.ui.screen = () => 'queue';
   env.window.onQueue([
     { id: 't:1', title: 'A', artist: 'X', dur: 60000 },
     { id: 't:2', title: 'B', artist: 'X', dur: 60000 },
@@ -240,6 +242,7 @@ test('queue rows: artist under the title, length in its own column before the gr
   const env = load();
   const ctx = vm.createContext(env.window);
   for (const f of ['format.js', 'sortable.js', 'queue.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
+  env.window.R.ui.screen = () => 'queue';
   env.window.onQueue([
     { id: 't:1', title: 'A', artist: 'A very long artist name indeed', dur: 322000 },
     { id: 't:2', title: 'B', artist: 'X', dur: 61000 }
@@ -286,4 +289,37 @@ test('playlist songs are laid out like the queue: picture, title, length, grip a
     assert.deepStrictEqual(row.children.map((c) => c.className.split(' ')[0]), ['art', 'name', 'q-dur', 'grip', 'icon']);
   }
   assert.strictEqual(rows(env.byId['pl-list'])[0].children[2].textContent, '1:01');
+});
+
+test('File details opens at once and fills in when the file has been read', () => {
+  const env = load();
+  const box = new Node('div');
+  const note = new Node('p');
+  note.className = 'dialog-text';
+  const said = [];
+  env.window.R.ui.alert = (title, text) => { said.push([title, text]); note.textContent = text; box.appendChild(note); };
+  const find = env.window.document.querySelector;
+  env.window.document.querySelector = (sel) => (sel === '.scrim.center .dialog' ? box : find(sel));
+  env.window.R.library.fileDetails({ id: 't:1', name: 'Song' });
+  assert.deepStrictEqual(said, [['Song', 'Reading the file…']]);
+  assert.deepStrictEqual(env.calls.map((c) => [...c]), [['fileInfo', 't:1']]);
+  env.window.onFileInfo('t:2', [['Path', '/other.mp3']]);
+  assert.strictEqual(note.textContent, 'Reading the file…', "another song's answer is not this one's");
+  env.window.onFileInfo('t:1', [['Path', '/m/song.mp3'], ['Bitrate', '320 kbps']]);
+  assert.match(box.text(), /song\.mp3/);
+  assert.match(box.text(), /320 kbps/);
+  assert.doesNotMatch(box.text(), /Reading/);
+});
+
+test("File details says so when the file can't be read", () => {
+  const env = load();
+  const box = new Node('div');
+  const note = new Node('p');
+  note.className = 'dialog-text';
+  box.appendChild(note);
+  env.window.R.ui.alert = () => {};
+  env.window.document.querySelector = () => box;
+  env.window.R.library.fileDetails({ id: 't:1', name: 'Song' });
+  env.window.onFileInfo('t:1', []);
+  assert.strictEqual(note.textContent, "Couldn't read this file");
 });

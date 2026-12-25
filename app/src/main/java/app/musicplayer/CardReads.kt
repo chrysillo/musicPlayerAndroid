@@ -4,9 +4,10 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * Keeps other reading of the music files out of playback's way (pure). An SD card serves one reader
- * well and many badly: a screen of covers read all at once can hold up the song being played. So
- * these reads go one at a time, and wait while the player is short of audio.
+ * Keeps other reading and writing of the music files out of playback's way (pure). An SD card serves
+ * one reader well and many badly: a screen of covers read all at once, or a folder's tags being saved,
+ * can hold up the song being played. So covers, tags and file details take turns, one file at a time,
+ * and wait while the player is short of audio.
  */
 class CardReads(private val maxWaitMs: Long = 5_000) {
     companion object {

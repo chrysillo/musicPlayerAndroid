@@ -99,15 +99,20 @@ class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
      */
     fun search(query: String, within: List<String>, limit: Int): List<Track> {
         val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-        return byId.values.asSequence()
-            .filter { t -> within.isEmpty() || within.any { t.path.startsWith("$it/") } }
-            .filter { t ->
-                val text = "${t.title} ${t.artist} ${t.album} ${t.fileName}".lowercase()
-                words.all { it in text }
-            }
-            .sortedWith(compareBy<Track> { it.artist.lowercase() }.thenBy { it.album.lowercase() }.thenComparator { a, b -> MediaIds.natural(a.fileName, b.fileName) })
+        val roots = within.map { "$it/" }
+        return searchable.asSequence()
+            .filter { (t, text) -> words.all { it in text } && (roots.isEmpty() || roots.any { t.path.startsWith(it) }) }
+            .map { it.first }
             .take(limit)
             .toList()
+    }
+
+    // Every track with the text it's found by, in the order results come. Made at the first search, so each
+    // one after only has to look through it.
+    private val searchable: List<Pair<Track, String>> by lazy {
+        byId.values.map { Triple(it, it.artist.lowercase(), it.album.lowercase()) }
+            .sortedWith(compareBy<Triple<Track, String, String>> { it.second }.thenBy { it.third }.thenComparator { a, b -> MediaIds.natural(a.first.fileName, b.first.fileName) })
+            .map { (t, _, _) -> t to "${t.title} ${t.artist} ${t.album} ${t.fileName}".lowercase() }
     }
 
     /**

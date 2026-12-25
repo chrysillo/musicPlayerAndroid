@@ -10,95 +10,158 @@
   function playing(on) {
     wants = !!on;
     const li = document.querySelector('#q-list .now');
-    if (!li) return;
+    if (!li || !li.querySelector('.mark use')) return;
     li.querySelector('.mark use').setAttribute('href', wants ? '#i-pause' : '#i-play');
     li.setAttribute('aria-label', (wants ? 'Pause ' : 'Play ') + li.dataset.title);
   }
 
-  // The last list, for the time to go and the search.
-  let shown = { items: [], nowAt: -1, shuffled: false };
+  // The last list, for the time to go and the search; rest is how long everything after the playing song lasts.
+  let shown = { items: [], nowAt: -1, shuffled: false, rest: 0 };
+  // Its rows, and whether they're the list's own: with the queue closed, they wait until it's opened.
+  let rows = [];
+  let drawn = true;
+  const isOpen = () => R.ui.screen() === 'queue';
+  const scroller = () => document.querySelector('#s-queue .body');
 
   const titleOf = (it) => it.title || 'Track';
   const artistOf = (it) => {
     const t = titleOf(it);
     return it.artist && it.artist.toLowerCase() !== t.toLowerCase() ? it.artist : '';
   };
+  // While shuffled the list is in play order; each item's own position, it.i, is what the player uses.
+  const posOf = (it, i) => (it.i === undefined ? i : it.i);
 
+  // From native: the queue changed.
   window.onQueue = function (items, current, shuffled) {
     if (sort.busy()) { stale = true; return; } // a fresh list mid-hold would pull the row from under the finger
     stale = false;
-    const list = $('q-list');
-    const first = list.children.length === 0;
-    list.textContent = '';
-    // While shuffled the list is in play order; each item's own position, it.i, is what the player uses.
-    const posOf = (it, i) => (it.i === undefined ? i : it.i);
+    shown = { items, nowAt: -1, shuffled, rest: 0 };
+    drawn = false;
+    moveTo(current);
+    if (isOpen()) draw();
+  };
+
+  // From native: the same queue, on another song. Only the rows from the one to the other look different.
+  window.onQueueAt = function (current) {
+    if (sort.busy()) { stale = true; return; }
+    const was = shown.nowAt;
+    moveTo(current);
+    const now = shown.nowAt;
+    if (!drawn || now === was) return;
+    for (let i = Math.max(0, Math.min(was, now)); i <= Math.max(was, now); i++) {
+      const li = shell(i);
+      rows[i].replaceWith(li);
+      rows[i] = li;
+    }
+    if (isOpen()) { if (query) filter(); else fillVisible(); }
+  };
+
+  // Everything but the rows follows the playing song, whether or not the queue is open.
+  function moveTo(current) {
+    const { items } = shown;
     const nowAt = items.findIndex((it, i) => posOf(it, i) === current);
-    shown = { items, nowAt, shuffled };
-    list.classList.toggle('filtering', !!query);
-    items.forEach((it, i) => {
-      const at = posOf(it, i);
-      const title = titleOf(it);
-      const artist = artistOf(it);
-      let li;
-      if (i === nowAt) {
-        li = el('li', 'row now');
-        // Its artwork with pause or play over it: the whole row is the button.
-        const pic = art(it.id, 'note');
-        const mark = icon(wants ? 'pause' : 'play');
-        mark.classList.add('mark');
-        pic.appendChild(mark);
-        li.appendChild(pic);
-        li.dataset.title = title;
-        li.setAttribute('aria-label', (wants ? 'Pause ' : 'Play ') + title);
-        const name = el('span', 'name', title);
-        if (artist) name.appendChild(el('small', null, artist));
-        li.appendChild(name);
-        li.appendChild(el('span', 'q-dur', it.dur > 0 ? R.format.time(it.dur) : ''));
-      } else if (nowAt >= 0 && i < nowAt) {
-        li = el('li', 'row played');
-        li.appendChild(art(it.id, 'note'));
-        const name = el('span', 'name', title);
-        if (artist) name.appendChild(el('span', 'muted', ' · ' + artist));
-        li.appendChild(name);
-      } else {
-        li = el('li', 'row');
-        li.appendChild(art(it.id, 'note'));
-        const name = el('span', 'name', title);
-        if (artist) name.appendChild(el('small', null, artist));
-        li.appendChild(name);
-        li.appendChild(el('span', 'q-dur', it.dur > 0 ? R.format.time(it.dur) : ''));
-      }
-      // Every row keeps its grip (shuffle off) and its ✕.
-      if (!shuffled) li.appendChild(grip(li, i));
-      li.appendChild(iconButton('close', 'Remove ' + title, () => Android.removeAt(at)));
-      list.appendChild(li);
-      li.classList.add('q');
-      li.dataset.pos = String(i);
-      // The playing row pauses or plays; any other plays from there.
-      li.addEventListener('click', () => {
-        if (i === nowAt) Android.toggle(); else Android.jump(at);
-        closeSearch();
-      });
-      hold(li, i, () => sheet(artist ? artist + ' – ' + title : title, [
-        { label: 'Play now', icon: 'play', run: () => Android.jump(at) },
-        { label: 'Remove from queue', icon: 'close', run: () => Android.removeAt(at) },
-        { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, title) },
-        { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: title }) },
-        { label: 'Rename file', icon: 'edit', run: () => R.library.renameFile({ id: it.id, name: title }) },
-        { label: 'File details', icon: 'info', run: () => R.library.fileDetails({ id: it.id, name: title }) },
-        { label: 'Delete file', icon: 'close', danger: true, run: () => R.tags.remove({ id: it.id, name: title }) }
-      ]));
-    });
+    shown.nowAt = nowAt;
+    shown.rest = 0;
+    for (let i = nowAt + 1; i < items.length; i++) shown.rest += items[i].dur > 0 ? items[i].dur : 0;
     $('q-empty').hidden = items.length > 0;
     $('q-more').hidden = items.length === 0;
     $('q-sub').hidden = items.length === 0;
     $('q-search').hidden = items.length === 0;
     $('q-clear').hidden = items.length === 0;
-    filter();
     if (R.player) R.player.upNext(nowAt >= 0 && nowAt < items.length - 1 ? items[nowAt + 1] : null);
     progress(lastPos, lastDur);
+  }
+
+  function draw() {
+    const list = $('q-list');
+    const first = rows.length === 0;
+    drawn = true;
+    list.textContent = '';
+    list.classList.toggle('filtering', !!query);
+    rows = shown.items.map((_, i) => shell(i));
+    rows.forEach((li) => list.appendChild(li));
+    filter();
     if (first) scrollToNow();
-  };
+  }
+
+  // Pictures changed: the rows are made again, now or when the queue is next opened.
+  function refresh() {
+    drawn = false;
+    if (isOpen()) draw();
+  }
+
+  // An empty row, as tall as a full one: a long queue only gets the contents of the rows near the screen.
+  function shell(i) {
+    const { nowAt } = shown;
+    const li = el('li', 'row q' + (i === nowAt ? ' now' : nowAt >= 0 && i < nowAt ? ' played' : ''));
+    li.dataset.pos = String(i);
+    return li;
+  }
+
+  // Fills in the rows on screen, and a screenful and a half above and below, before they scroll into view.
+  function fillVisible() {
+    const body = scroller();
+    const list = query ? rows.filter((li) => !li.hidden) : rows;
+    const spare = body.clientHeight * 1.5;
+    const top = body.scrollTop + body.offsetTop - spare;
+    const bottom = body.scrollTop + body.offsetTop + body.clientHeight + spare;
+    let from = 0;
+    for (let to = list.length; from < to;) {
+      const mid = (from + to) >> 1;
+      if (list[mid].offsetTop + list[mid].offsetHeight < top) from = mid + 1; else to = mid;
+    }
+    // Measured first and filled after, so the page is laid out once.
+    let end = from;
+    while (end < list.length && !(list[end].offsetTop > bottom)) end++;
+    for (let i = from; i < end; i++) fill(list[i]);
+  }
+
+  function fill(li) {
+    if (li.dataset.full) return;
+    li.dataset.full = '1';
+    const i = Number(li.dataset.pos);
+    const it = shown.items[i];
+    const { shuffled } = shown;
+    const at = posOf(it, i);
+    const title = titleOf(it);
+    const artist = artistOf(it);
+    const pic = art(it.id, 'note');
+    li.appendChild(pic);
+    const name = el('span', 'name', title);
+    if (li.classList.contains('played')) {
+      if (artist) name.appendChild(el('span', 'muted', ' · ' + artist));
+      li.appendChild(name);
+    } else {
+      if (li.classList.contains('now')) {
+        // Its artwork with pause or play over it: the whole row is the button.
+        const mark = icon(wants ? 'pause' : 'play');
+        mark.classList.add('mark');
+        pic.appendChild(mark);
+        li.dataset.title = title;
+        li.setAttribute('aria-label', (wants ? 'Pause ' : 'Play ') + title);
+      }
+      if (artist) name.appendChild(el('small', null, artist));
+      li.appendChild(name);
+      li.appendChild(el('span', 'q-dur', it.dur > 0 ? R.format.time(it.dur) : ''));
+    }
+    // Every row keeps its grip (shuffle off) and its ✕.
+    if (!shuffled) li.appendChild(grip(li, i));
+    li.appendChild(iconButton('close', 'Remove ' + title, () => Android.removeAt(at)));
+    // The playing row pauses or plays; any other plays from there.
+    li.addEventListener('click', () => {
+      if (i === shown.nowAt) Android.toggle(); else Android.jump(at);
+      closeSearch();
+    });
+    hold(li, i, () => sheet(artist ? artist + ' – ' + title : title, [
+      { label: 'Play now', icon: 'play', run: () => Android.jump(at) },
+      { label: 'Remove from queue', icon: 'close', run: () => Android.removeAt(at) },
+      { label: 'Add to playlist', icon: 'list', run: () => R.playlists.addTo(it.id, title) },
+      { label: 'Edit tags & artwork', icon: 'edit', run: () => R.tags.edit({ id: it.id, name: title }) },
+      { label: 'Rename file', icon: 'edit', run: () => R.library.renameFile({ id: it.id, name: title }) },
+      { label: 'File details', icon: 'info', run: () => R.library.fileDetails({ id: it.id, name: title }) },
+      { label: 'Delete file', icon: 'close', danger: true, run: () => R.tags.remove({ id: it.id, name: title }) }
+    ]));
+  }
 
   // From the player, every tick: the time to go.
   let lastPos = 0;
@@ -106,18 +169,17 @@
   function progress(pos, dur) {
     lastPos = pos;
     lastDur = dur;
-    const { items, nowAt } = shown;
-    let left = nowAt >= 0 ? Math.max(0, dur - pos) : 0;
-    for (let i = Math.max(nowAt + 1, 0); i < items.length; i++) left += items[i].dur > 0 ? items[i].dur : 0;
-    const mins = Math.round(left / 60000);
+    const { items, nowAt, rest } = shown;
+    const mins = Math.round((rest + (nowAt >= 0 ? Math.max(0, dur - pos) : 0)) / 60000);
     $('q-sub').textContent = [items.length + (items.length === 1 ? ' track' : ' tracks'), mins + ' min'].join(' · ');
   }
 
   // Opening the queue shows what's playing near the top, with the last played track above it.
   function scrollToNow() {
     const card = document.querySelector('#q-list .now');
-    const body = document.querySelector('#s-queue .body');
+    const body = scroller();
     if (card) body.scrollTop = Math.max(0, card.offsetTop - body.offsetTop - 60);
+    fillVisible();
   }
 
   // ---- Holding a row for its menu; its grip moves it (shuffle off) ----
@@ -125,7 +187,7 @@
   let stale = false;   // a list came while holding; ask again after
   const sort = R.sortable.make({
     list: () => $('q-list'),
-    body: () => document.querySelector('#s-queue .body'),
+    body: scroller,
     rows: '.q',
     moved: (from, to) => Android.move(posAt(from), posAt(to)),
     idle: () => { if (stale) Android.refreshQueue(); }
@@ -184,8 +246,8 @@
     .filter(Boolean).join('\n').toLowerCase();
 
   function filter() {
+    if (!drawn) return;   // done when the rows are
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = $('q-list').children;
     let hits = 0;
     shown.items.forEach((it, i) => {
       const text = words.length ? haystack(it) : '';
@@ -194,6 +256,7 @@
       if (ok) hits++;
     });
     $('q-noresults').hidden = !words.length || hits > 0;
+    fillVisible();
   }
 
   function openSearch() {
@@ -230,10 +293,13 @@
     $('q-clear').addEventListener('click', () => Android.clearQueue());
     $('q-prev-restore').addEventListener('click', () => { hidePrevious(); Android.undo(); });
     $('q-prev-close').addEventListener('click', () => { hidePrevious(); Android.forgetUndo(); });
+    scroller().addEventListener('scroll', fillVisible, { passive: true });
+    window.addEventListener('resize', () => { if (isOpen()) fillVisible(); });
     let last = 'library';
     document.addEventListener('screen', (e) => {
       if (e.detail === 'queue') {
         if (last !== 'queue' && last !== 'tags') from = last === 'playing' ? 'playing' : 'library';
+        if (!drawn) draw();
         scrollToNow();
       }
       last = e.detail;
@@ -289,5 +355,5 @@
     scr.addEventListener('touchcancel', end);
   }
 
-  R.queue = { init, progress, playing, closeSearch, from: () => from };
+  R.queue = { init, progress, playing, refresh, closeSearch, from: () => from };
 })(window.R = window.R || {});

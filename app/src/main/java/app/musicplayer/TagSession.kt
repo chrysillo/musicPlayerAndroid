@@ -137,7 +137,7 @@ class TagSession(context: Context, private val library: Library, private val js:
         if (MediaIds.isTrack(id)) {
             val t = files.firstOrNull() ?: return o
             try {
-                tags.read(t.path).first.forEach { (k, v) -> fields.put(k, v) }
+                CardReads.shared.afterPlayback { tags.read(t.path) }.first.forEach { (k, v) -> fields.put(k, v) }
             } catch (e: Exception) {
                 fields.put("title", t.title).put("artist", t.artist).put("album", t.album)
                 o.put("readError", true)
@@ -148,7 +148,7 @@ class TagSession(context: Context, private val library: Library, private val js:
         val read = ArrayList<Map<String, String>>()
         if (files.size <= MAX_READ) for (t in files) {
             if (!going()) return null
-            try { read += tags.read(t.path).first } catch (e: Exception) { break }
+            try { read += CardReads.shared.afterPlayback { tags.read(t.path) }.first } catch (e: Exception) { break }
         }
         if (read.size == files.size) {
             TagEditor.FIELDS.keys.filter { it !in TagEditor.PER_SONG }.forEach { k ->
@@ -218,7 +218,8 @@ class TagSession(context: Context, private val library: Library, private val js:
             lock.touch(SystemClock.elapsedRealtime())
             if (files.size > 1) js("window.onTagsProgress && onTagsProgress(${n + 1}, ${files.size})")
             try {
-                tags.write(library.contentUri(t.id), t.path, edit)
+                // One turn per file, so the player gets the card back after each.
+                CardReads.shared.afterPlayback { tags.write(library.contentUri(t.id), t.path, edit) }
             } catch (e: Exception) {
                 Log.w("MusicPlayer", "Couldn't save tags to ${t.fileName}", e)
                 tracker.failed()

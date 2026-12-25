@@ -169,7 +169,7 @@ class Library(context: Context) {
         if (MediaIds.isTrack(id)) MediaIds.uriOf(id)?.let { Uri.parse(it).lastPathSegment?.toLongOrNull() } else null
 
     private fun trackFrom(t: LibraryIndex.Track): MediaItem =
-        trackItem(MediaIds.track(contentUri(t.id).toString()), t.title, t.artist, t.album, t.durationMs)
+        trackItem(songId(t), t.title, t.artist, t.album, t.durationMs)
 
     private fun folderFrom(dir: String): MediaItem = folderItem(MediaIds.folder(dir), index().nameOf(dir))
 
@@ -279,7 +279,7 @@ class Library(context: Context) {
     }
 
     /** A song's media ID. */
-    fun songId(t: LibraryIndex.Track): String = trackFrom(t).mediaId
+    fun songId(t: LibraryIndex.Track): String = MediaIds.track(contentUri(t.id).toString())
 
     /** Tracks in a folder and everything below it. */
     fun countBelow(dir: String): Int = index().countBelow(dir)

@@ -18,6 +18,13 @@ android {
             // The default file keeps @JavascriptInterface methods, which the page calls by name.
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // For everyday listening: the release build, signed with the debug key so it installs over the debug
+        // one and keeps its data. Android runs a debug build's audio work several times slower.
+        create("daily") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -121,6 +128,8 @@ val generateTheme = tasks.register<GenerateThemeTask>("generateTheme") {
 }
 
 androidComponents {
+    // The same code as release, whose tests cover it.
+    beforeVariants(selector().withBuildType("daily")) { it.hostTests.values.forEach { t -> t.enable = false } }
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(generateTheme, GenerateThemeTask::assetsDir)
         variant.sources.res?.addGeneratedSourceDirectory(generateTheme, GenerateThemeTask::resDir)

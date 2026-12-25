@@ -165,6 +165,7 @@
   window.onTagsChanged = function () {
     R.ui.artChanged();
     if (R.player) R.player.refreshArt();
+    if (R.queue) R.queue.refresh();
     if (searching) { const q = $('lib-q').value.trim(); if (q) Android.search(q); } else load();
   };
 
@@ -209,15 +210,25 @@
     R.ui.ask('Rename file', name || it.name, 'Rename', (n) => Android.renameFile(it.id, n));
   }
 
-  // Everything known about the song's file: where it is, its size, bitrate and so on.
+  // Everything known about the song's file: where it is, its size, bitrate and so on. The dialog opens at
+  // once and fills in when native has read the file, as a card can take a moment.
+  let asked = null;
   function fileDetails(it) {
-    let rows = [];
-    try { rows = JSON.parse(Android.fileInfo(it.id)); } catch (e) { /* shown empty */ }
-    R.ui.alert(it.name, rows.length ? null : "Couldn't read this file");
-    const box = document.querySelector('.scrim.center .dialog');
+    R.ui.alert(it.name, 'Reading the file…');
+    asked = { id: it.id, box: document.querySelector('.scrim.center .dialog') };
+    Android.fileInfo(it.id);
+  }
+
+  window.onFileInfo = function (id, rows) {
+    if (!asked || asked.id !== id) return;
+    const { box } = asked;
+    asked = null;
+    const note = box.querySelector('.dialog-text');
+    if (!rows.length) { note.textContent = "Couldn't read this file"; return; }
     // The name and path are long, so they get a line each; the rest sit in a two-column table.
     const list = el('div', 'file-info');
     const table = el('table', 'file-table');
+    let short = 0;
     rows.forEach(([k, v]) => {
       if (k === 'File name' || k === 'Path') {
         list.appendChild(el('div', 'fi-label', k));
@@ -227,11 +238,12 @@
         tr.appendChild(el('th', null, k));
         tr.appendChild(el('td', 'fi-value', v));
         table.appendChild(tr);
+        short++;
       }
     });
-    if (table.rows.length) list.appendChild(table);
-    box.insertBefore(list, box.querySelector('.dialog-actions'));
-  }
+    if (short) list.appendChild(table);
+    note.replaceWith(list);
+  };
 
   // The song that's playing, and whether playback is wanted: its row shows pause (or play) over its
   // artwork, like the queue's, and tapping it pauses or plays rather than restarting.
@@ -246,6 +258,8 @@
     m.querySelector('use').setAttribute('href', wants ? '#i-pause' : '#i-play');
   }
   function playing(id, on) {
+    // Called every tick; rows added since mark themselves.
+    if ((id || '') === nowId && !!on === wants) return;
     nowId = id || '';
     wants = !!on;
     document.querySelectorAll('li.track').forEach(mark);

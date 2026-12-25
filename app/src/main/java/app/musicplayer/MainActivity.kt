@@ -1,6 +1,5 @@
 package app.musicplayer
 
-import org.jaudiotagger.audio.AudioFileIO
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -34,6 +33,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * Hosts the page (a WebView of the bundled assets) and connects it to [PlaybackService] through a
@@ -192,6 +193,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
         web.destroy()
         tags.shutdown()
+        background.shutdown()
         super.onDestroy()
     }
 
@@ -418,7 +420,16 @@ class MainActivity : Activity() {
         js("window.onState && onState($o)")
     }
 
-    /** The queue in the order it will play: shuffled while shuffle is on. Each entry keeps its real position, `i`. */
+    /** A queue as the page shows it: its songs, in the order they'll play. */
+    private data class QueueShown(val items: List<MediaItem>, val order: List<Int>, val shuffled: Boolean)
+
+    // The queue the page has; null when it needs the whole of it again. Main thread only.
+    private var queueSent: QueueShown? = null
+
+    /**
+     * The queue in the order it will play: shuffled while shuffle is on. Each entry keeps its real position, `i`.
+     * With the same songs as last time, as when one ends and the next begins, only the current one is sent.
+     */
     private fun pushQueue() {
         val b = browser ?: return
         val shuffled = b.shuffleModeEnabled
@@ -432,9 +443,15 @@ class MainActivity : Activity() {
             }
         }
         if (order.size != b.mediaItemCount) { order.clear(); order.addAll(0 until b.mediaItemCount) }
+        val queue = QueueShown((0 until b.mediaItemCount).map(b::getMediaItemAt), order, shuffled)
+        if (queue == queueSent) {
+            js("window.onQueueAt && onQueueAt(${b.currentMediaItemIndex})")
+            return
+        }
+        queueSent = queue
         val list = JSONArray()
         for (i in order) {
-            val item = b.getMediaItemAt(i)
+            val item = queue.items[i]
             val m = item.mediaMetadata
             list.put(
                 JSONObject().put("i", i).put("id", item.mediaId).put("title", (m.title ?: "").toString())
@@ -453,6 +470,18 @@ class MainActivity : Activity() {
     private fun withPlayer(action: (MediaBrowser) -> Unit) = main.post {
         val b = browser
         if (b != null) action(b) else if (pending.size < 50) pending.add(action)
+    }
+
+    // The page waits for every bridge call to return, so what takes a moment runs here and answers later.
+    private val background = Executors.newCachedThreadPool()
+    @Volatile private var searchFor = ""
+
+    private fun inBackground(task: () -> Unit) {
+        try {
+            background.execute {
+                try { task() } catch (e: Exception) { android.util.Log.w("MusicPlayer", "Background work failed", e) }
+            }
+        } catch (e: RejectedExecutionException) { /* closed: nobody is left to answer */ }
     }
 
     private fun itemFor(id: String) = MediaItem.Builder().setMediaId(id).build()
@@ -507,6 +536,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun ready() = main.post {
             pageReady = true
+            queueSent = null
             early.toList().also { early.clear() }.forEach { web.evaluateJavascript(it, null) }
             pushAll()
             routes.refresh()
@@ -600,9 +630,13 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun search(query: String) {
             val q = query.take(200)
-            // Bridge calls arrive on a background thread, so the search doesn't hold up the UI.
-            val (list, songs) = SearchResults(library).find(q, SONG_RESULTS)
-            main.post { js("window.onSearch && onSearch(${JSONObject.quote(q)}, $list, $songs)") }
+            searchFor = q
+            inBackground {
+                // Typed on since: only the latest is worth looking for.
+                if (searchFor != q) return@inBackground
+                val (list, songs) = SearchResults(library).find(q, SONG_RESULTS)
+                if (searchFor == q) js("window.onSearch && onSearch(${JSONObject.quote(q)}, $list, $songs)")
+            }
         }
 
         /** Plays a folder's tracks from the one tapped, replacing the queue. */
@@ -772,36 +806,15 @@ class MainActivity : Activity() {
             if (MediaIds.isValid(id)) tags.readFields(id, request)
         }
 
-        /** What's known about a song's file on disk, as [[label, value], ...] for the details dialog. */
-        @JavascriptInterface fun fileInfo(id: String): String {
-            val out = org.json.JSONArray()
-            if (!MediaIds.isTrack(id) || !MediaIds.isValid(id)) return out.toString()
-            val t = library.files(id, 1).firstOrNull() ?: return out.toString()
-            fun add(label: String, value: Any?) {
-                val v = value?.toString()?.trim().orEmpty()
-                if (v.isNotEmpty() && v != "-1" && v != "0") out.put(org.json.JSONArray().put(label).put(v))
+        /** What's known about a song's file on disk: answers onFileInfo(id, [[label, value], ...]), empty if it can't be read. */
+        @JavascriptInterface fun fileInfo(id: String) {
+            if (!MediaIds.isTrack(id) || !MediaIds.isValid(id)) return
+            inBackground {
+                val rows = try {
+                    library.files(id, 1).firstOrNull()?.let { t -> CardReads.shared.afterPlayback { FileDetails.of(t) } }
+                } catch (e: Exception) { null }
+                js("window.onFileInfo && onFileInfo(${JSONObject.quote(id)}, ${rows ?: "[]"})")
             }
-            val f = java.io.File(t.path)
-            add("File name", t.fileName)
-            add("Path", t.path)
-            if (f.exists()) {
-                val bytes = f.length()
-                add("Size", String.format(java.util.Locale.US, "%.2f MB", bytes / 1048576.0))
-                add("Modified", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(f.lastModified())))
-            }
-            try {
-                val h = AudioFileIO.read(f).audioHeader
-                add("Format", h.format)
-                add("Bitrate", h.bitRate?.let { "$it kbps" + if (h.isVariableBitRate) " (VBR)" else "" })
-                add("Sample rate", h.sampleRate?.let { "$it Hz" })
-                add("Bit depth", h.bitsPerSample.takeIf { it > 0 }?.let { "$it bit" })
-                add("Lossless", if (h.isLossless) "Yes" else "No")
-                val secs = h.preciseTrackLength
-                add("Length", String.format(java.util.Locale.US, "%d:%06.3f", (secs / 60).toInt(), secs % 60))
-            } catch (e: Exception) {
-                if (t.durationMs > 0) add("Length", "%d:%02d".format(t.durationMs / 60000, t.durationMs / 1000 % 60))
-            }
-            return out.toString()
         }
 
         /** Whether covers can be looked up online now: only on Wi-Fi. */
@@ -1043,7 +1056,7 @@ class MainActivity : Activity() {
         }
 
         /** Sends the queue again, after a drag that didn't move anything. */
-        @JavascriptInterface fun refreshQueue() = main.post { pushQueue() }
+        @JavascriptInterface fun refreshQueue() = main.post { queueSent = null; pushQueue() }
 
         @JavascriptInterface fun removeAt(i: Int) = withPlayer { b ->
             if (validIndex(i, b)) b.removeMediaItem(i)

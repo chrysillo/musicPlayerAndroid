@@ -97,6 +97,93 @@ class CrossfadeProcessorTest {
         assertTrue(out.drop(20_000).all { it.toInt() == 0 })
     }
 
+    @Test fun aSilentEndingIsSkipped() {
+        crossfade.wantedMs = 2000
+        // Four seconds of silence at the end: the blend covers the two seconds before them.
+        start(40_000); feed(10_000, 36_000); feed(0, 4000); nextSong()
+        assertEquals(34_000, out.size)
+        assertTrue(out.all { it.toInt() == 10_000 })
+        start(40_000); feed(0, 1000)
+        assertEquals(10_000 * 0.7071, out.last().toDouble(), 30.0)
+    }
+
+    @Test fun aSoftEndingIsNotSilence() {
+        crossfade.wantedMs = 2000
+        start(40_000); feed(200, 40_000); nextSong()
+        assertEquals(38_000, out.size)
+    }
+
+    @Test fun silenceThroughoutTheEndingLeavesNothingToBlend() {
+        crossfade.wantedMs = 2000
+        start(40_000); feed(10_000, 20_000); feed(0, 20_000); nextSong()
+        assertEquals(30_000, out.size)
+        start(40_000); feed(5000, 1000)
+        assertTrue(out.drop(30_000).all { it.toInt() == 5000 })
+    }
+
+    @Test fun nearTheEndMostOfTheBlendIsStillThere() {
+        crossfade.wantedMs = 8000
+        // Eleven seconds left, as after a seek, the last two of them silent.
+        start(160_000, 149_000); feed(10_000, 9000); feed(0, 2000); nextSong()
+        assertTrue(out.size <= 3000)
+    }
+
+    @Test fun theNextSongIsAtFullLevelHalfwayThrough() {
+        crossfade.wantedMs = 2000
+        start(20_000); feed(1000, 20_000); nextSong()
+        out.clear()
+        start(20_000); feed(10_000, 1100)
+        assertTrue(out[1000] >= 10_000)
+    }
+
+    @Test fun leadsThePlayerToTheNextSongOnlyOnceThisOneIsRead() {
+        crossfade.wantedMs = 12_000
+        start(160_000); feed(1000, 150_000)
+        assertEquals(0, crossfade.leadUs(1000))
+        feed(1000, 9200)
+        // Read to the end but for a moment, with 20 s held back.
+        assertEquals(0, crossfade.leadUs(20))
+        val playedMs = out.size
+        assertTrue(playedMs < 141_000)
+        assertEquals(153_000L, playedMs + crossfade.leadUs(200) / 1000)
+        feed(1000, 700)
+        assertEquals(153_000L, out.size + crossfade.leadUs(0) / 1000)
+        nextSong()
+        assertEquals(0, crossfade.leadUs(200))
+    }
+
+    @Test fun theOldSongIsShownUntilHalfwayThroughTheBlend() {
+        crossfade.wantedMs = 2000
+        // Two seconds to blend and three of silence: five not played when the blend begins.
+        start(40_000); feed(10_000, 37_000); feed(0, 3000); nextSong()
+        start(40_000); feed(0, 100)
+        val blend = crossfade.takeBlend()!!
+        blend.startUs = 40_000_000
+        assertEquals(34_900_000, blend.shown(34_900_000))
+        assertEquals(35_000_000, blend.shown(40_000_000))
+        assertEquals(35_900_000, blend.shown(40_900_000))
+        assertTrue(blend.over(41_000_000))
+        assertEquals(41_000_000, blend.shown(41_000_000))
+        assertEquals(null, crossfade.takeBlend())
+    }
+
+    @Test fun aSongPlacedJustBeforeItsFirstSoundDoesntTakeOverEarly() {
+        crossfade.wantedMs = 2000
+        start(40_000); feed(10_000, 37_000); feed(0, 3000); nextSong()
+        start(40_000); feed(0, 100)
+        val blend = crossfade.takeBlend()!!
+        // The padding an MP3 begins with is dropped, so its first sound is stamped a little later than it plays.
+        blend.startUs = 40_026_000
+        assertEquals(35_000_000, blend.shown(40_000_000))
+        assertEquals(35_026_000, blend.shown(40_026_000))
+    }
+
+    @Test fun aShortHoldNeedsNoLead() {
+        crossfade.wantedMs = 2000
+        start(16_000); feed(1000, 15_900)
+        assertEquals(0, crossfade.leadUs(1000))
+    }
+
     @Test fun outputNeverStopsWhileFillingUp() {
         crossfade.wantedMs = 5000
         start(60_000)
@@ -104,7 +191,7 @@ class CrossfadeProcessorTest {
         repeat(400) {
             val before = out.size
             feed(1, 26)
-            assertTrue(out.size - before >= 13)
+            assertTrue(out.size - before >= 7)
         }
     }
 

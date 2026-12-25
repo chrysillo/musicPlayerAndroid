@@ -210,7 +210,9 @@ class PlaybackService : MediaLibraryService() {
     // ---- Crossfade ----
 
     @OptIn(UnstableApi::class)
-    private val crossfade = CrossfadeProcessor()
+    private val crossfade = CrossfadeProcessor().apply { onSkip = eq::restart }
+    @OptIn(UnstableApi::class)
+    private val rate = RateProcessor()
     private val crossfadePrefs by lazy { getSharedPreferences(CROSSFADE_PREFS, MODE_PRIVATE) }
     // Kept as a field: SharedPreferences holds listeners weakly.
     private val crossfadeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -221,10 +223,16 @@ class PlaybackService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     private fun updateCrossfade() {
         val follows = player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE && !player.pauseAtEndOfMediaItems
-        crossfade.wantedMs = if (follows) Crossfade.clamp(crossfadePrefs.getInt(CROSSFADE_KEY, 0)) * 1000 else 0
+        val seconds = Crossfade.clamp(crossfadePrefs.getInt(CROSSFADE_KEY, 0))
+        rate.on = seconds > 0
+        crossfade.wantedMs = if (follows) seconds * 1000 else 0
     }
 
-    /** The default renderers, with the equaliser and the crossfade in the audio path. */
+    /**
+     * The default renderers, with the crossfade and the equaliser in the audio path. The equaliser is last:
+     * the crossfade takes audio in several times faster than it plays near the end of a song, and the
+     * equaliser would have to keep up.
+     */
     @OptIn(UnstableApi::class)
     private inner class EqRenderers : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
         override fun buildAudioSink(
@@ -233,7 +241,7 @@ class PlaybackService : MediaLibraryService() {
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(eq, crossfade))
+                .setAudioProcessors(arrayOf(rate, crossfade, eq))
                 .build()
         )
     }

@@ -39,4 +39,26 @@ class EqProcessorTest {
         val out = run(boost, C.ENCODING_PCM_FLOAT, input).order(ByteOrder.nativeOrder()).asFloatBuffer()
         while (out.hasRemaining()) { val s = out.get(); assertTrue("sample $s", s in -1f..1f) }
     }
+
+    @Test fun aLongPieceIsTakenInTurnsAndComesOutTheSame() {
+        val pcm = ShortArray(60_000) { (8000 * sin(2 * PI * 440 * (it / 2) / 44100)).toInt().toShort() }
+        fun play(piece: Int): List<Short> {
+            val p = EqProcessor()
+            p.state = Eq.State(true, "Metal", Eq.PRESETS[3].gains, -4f)
+            p.configure(AudioProcessor.AudioFormat(44100, 2, C.ENCODING_PCM_16BIT))
+            p.flush(AudioProcessor.StreamMetadata.DEFAULT)
+            val out = ArrayList<Short>()
+            pcm.toList().chunked(piece).forEach { part ->
+                val b = shorts(part.toShortArray())
+                while (b.hasRemaining()) {
+                    p.queueInput(b)
+                    val s = p.output.order(ByteOrder.nativeOrder()).asShortBuffer()
+                    assertTrue("at most a tenth of a second at once", s.remaining() <= 8820)
+                    while (s.hasRemaining()) out.add(s.get())
+                }
+            }
+            return out
+        }
+        assertArrayEquals(play(600).toShortArray(), play(pcm.size).toShortArray())
+    }
 }
