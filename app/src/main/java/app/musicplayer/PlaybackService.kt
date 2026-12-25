@@ -53,6 +53,7 @@ class PlaybackService : MediaLibraryService() {
         const val SLEEP_FINISH = "finish"
         const val SLEEP_WAITING = -1L
         private const val SAVE_DELAY_MS = 500L
+        private const val HUNGER_CHECK_MS = 250L
         // Buttons beside the transport controls, in the notification and on Android Auto.
         private val SHUFFLE = SessionCommand("app.musicplayer.SHUFFLE", Bundle.EMPTY)
         private val REPEAT = SessionCommand("app.musicplayer.REPEAT", Bundle.EMPTY)
@@ -99,6 +100,8 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        // Reads the start of the next song too once this one has enough, so Next doesn't wait for the card.
+        player.preloadConfiguration = ExoPlayer.PreloadConfiguration(Buffering.PRELOAD_MS * 1000)
         player.addListener(Events())
         // A timer set before the player started counts from now; one that ran out or was waiting on a song is done.
         if (sleepEnd() == SLEEP_WAITING || sleepEnd() in 1..System.currentTimeMillis()) clearSleep()
@@ -131,9 +134,27 @@ class PlaybackService : MediaLibraryService() {
         session?.release()
         session = null
         player.release()
+        CardReads.shared.setHungry(false)
         eqPrefs.unregisterOnSharedPreferenceChangeListener(eqListener)
         sleepPrefs.unregisterOnSharedPreferenceChangeListener(sleepListener)
         super.onDestroy()
+    }
+
+    // ---- The SD card ----
+
+    private val checkHunger = Runnable { checkHunger() }
+
+    /**
+     * Tells the rest of the app when the player is short of audio, so covers wait for it. Checked again
+     * while it reads, as nothing is reported when the buffer passes a level.
+     */
+    private fun checkHunger() {
+        main.removeCallbacks(checkHunger)
+        val reading = player.playWhenReady && player.isLoading
+        CardReads.shared.setHungry(
+            Buffering.hungry(player.playWhenReady, player.playbackState == Player.STATE_BUFFERING, player.isLoading, player.totalBufferedDuration)
+        )
+        if (reading) main.postDelayed(checkHunger, HUNGER_CHECK_MS)
     }
 
     // ---- Sleep timer ----
@@ -286,6 +307,11 @@ class PlaybackService : MediaLibraryService() {
                     Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_POSITION_DISCONTINUITY
                 )
             ) save()
+            if (events.containsAny(
+                    Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_IS_LOADING_CHANGED, Player.EVENT_POSITION_DISCONTINUITY
+                )
+            ) checkHunger()
             if (events.containsAny(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
                 updateButtons()
                 saveModes()
