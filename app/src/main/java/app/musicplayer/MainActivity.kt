@@ -251,15 +251,14 @@ class MainActivity : Activity() {
     private val tags by lazy { TagSession(this, library, ::js, ::toast, ::reopen) }
 
     /**
-     * A song's file was rewritten in place. If the player has it open (it's playing, or next and being
-     * read ahead), it would go on at the wrong place in the new file, so it opens it again where it was.
+     * A song's file was rewritten in place. If the player has it open (it's playing, or next, which
+     * is opened early), it would go on at the wrong place in the new file, so it opens it again where it was.
      */
     private fun reopen(id: String) = main.post {
         val b = browser ?: return@post
         if (b.playbackState != Player.STATE_READY && b.playbackState != Player.STATE_BUFFERING) return@post
         val next = b.nextMediaItemIndex
-        val ahead = next != C.INDEX_UNSET && b.duration != C.TIME_UNSET && b.bufferedPosition >= b.duration && b.getMediaItemAt(next).mediaId == id
-        if (b.currentMediaItem?.mediaId == id || ahead) { b.stop(); b.prepare() }
+        if (b.currentMediaItem?.mediaId == id || (next != C.INDEX_UNSET && b.getMediaItemAt(next).mediaId == id)) { b.stop(); b.prepare() }
     }
 
     // A song waiting for Android's permission to move it to the trash.
