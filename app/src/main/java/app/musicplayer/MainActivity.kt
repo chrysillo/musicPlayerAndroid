@@ -965,6 +965,16 @@ class MainActivity : Activity() {
             getSharedPreferences(PlaybackService.EQ_PREFS, MODE_PRIVATE).edit().putString(PlaybackService.EQ_KEY, st.encode()).apply()
         }
 
+        /** How many seconds songs blend into each other; 0 is off. */
+        @JavascriptInterface fun crossfade(): Int =
+            Crossfade.clamp(getSharedPreferences(PlaybackService.CROSSFADE_PREFS, MODE_PRIVATE).getInt(PlaybackService.CROSSFADE_KEY, 0))
+
+        /** Sets the crossfade; the player picks it up straight away. */
+        @JavascriptInterface fun setCrossfade(seconds: Int) {
+            getSharedPreferences(PlaybackService.CROSSFADE_PREFS, MODE_PRIVATE).edit()
+                .putInt(PlaybackService.CROSSFADE_KEY, Crossfade.clamp(seconds)).apply()
+        }
+
         /** The sleep timer: when it stops (0 off, -1 at the end of this song) and whether it finishes the song. */
         @JavascriptInterface fun sleep(): String {
             val p = getSharedPreferences(PlaybackService.SLEEP_PREFS, MODE_PRIVATE)

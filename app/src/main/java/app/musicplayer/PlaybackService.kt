@@ -45,6 +45,9 @@ class PlaybackService : MediaLibraryService() {
         /** Where the equaliser setting is kept; the app's Settings writes it, the player follows. */
         const val EQ_PREFS = "eq"
         const val EQ_KEY = "state"
+        /** How long songs blend into each other, in whole seconds (0 is off); the app's Settings writes it, the player follows. */
+        const val CROSSFADE_PREFS = "crossfade"
+        const val CROSSFADE_KEY = "seconds"
         /** The sleep timer: the page sets it, the player counts down and pauses. */
         const val SLEEP_PREFS = "sleep"
         /** When to stop (wall-clock ms); 0 is off, [SLEEP_WAITING] is waiting for the song to end. */
@@ -89,6 +92,7 @@ class PlaybackService : MediaLibraryService() {
             .build()
         eq.state = Eq.State.decode(eqPrefs.getString(EQ_KEY, null))
         eqPrefs.registerOnSharedPreferenceChangeListener(eqListener)
+        crossfadePrefs.registerOnSharedPreferenceChangeListener(crossfadeListener)
         player = ExoPlayer.Builder(this, EqRenderers())
             .setLoadControl(load)
             // Handles audio focus: pauses for a call, ducks under navigation prompts.
@@ -132,6 +136,7 @@ class PlaybackService : MediaLibraryService() {
         session = null
         player.release()
         eqPrefs.unregisterOnSharedPreferenceChangeListener(eqListener)
+        crossfadePrefs.unregisterOnSharedPreferenceChangeListener(crossfadeListener)
         sleepPrefs.unregisterOnSharedPreferenceChangeListener(sleepListener)
         super.onDestroy()
     }
@@ -155,6 +160,7 @@ class PlaybackService : MediaLibraryService() {
         val end = sleepEnd()
         if (end == SLEEP_WAITING) return
         player.pauseAtEndOfMediaItems = false
+        updateCrossfade()
         if (end > 0) main.postDelayed(sleepNow, (end - System.currentTimeMillis()).coerceAtLeast(0))
     }
 
@@ -163,6 +169,7 @@ class PlaybackService : MediaLibraryService() {
     private fun sleepNow() {
         if (sleepPrefs.getBoolean(SLEEP_FINISH, false) && player.isPlaying) {
             player.pauseAtEndOfMediaItems = true
+            updateCrossfade()
             sleepPrefs.edit().putLong(SLEEP_END, SLEEP_WAITING).apply()
         } else {
             player.pause()
@@ -179,17 +186,35 @@ class PlaybackService : MediaLibraryService() {
         if (key == EQ_KEY) eq.state = Eq.State.decode(prefs.getString(EQ_KEY, null))
     }
 
-    /** The default renderers, with the equaliser in the audio path. */
+    // ---- Crossfade ----
+
+    @OptIn(UnstableApi::class)
+    private val crossfade = CrossfadeProcessor()
+    private val crossfadePrefs by lazy { getSharedPreferences(CROSSFADE_PREFS, MODE_PRIVATE) }
+    // Kept as a field: SharedPreferences holds listeners weakly.
+    private val crossfadeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == CROSSFADE_KEY) updateCrossfade()
+    }
+
+    /** Blends only where another song follows by itself: not at the end of the queue, on repeat one, or before the sleep timer stops. */
+    @OptIn(UnstableApi::class)
+    private fun updateCrossfade() {
+        val follows = player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE && !player.pauseAtEndOfMediaItems
+        crossfade.wantedMs = if (follows) Crossfade.clamp(crossfadePrefs.getInt(CROSSFADE_KEY, 0)) * 1000 else 0
+    }
+
+    /** The default renderers, with the equaliser and the crossfade in the audio path. */
     @OptIn(UnstableApi::class)
     private inner class EqRenderers : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
         override fun buildAudioSink(
             context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean
-        ): androidx.media3.exoplayer.audio.AudioSink =
+        ): androidx.media3.exoplayer.audio.AudioSink = crossfade.Sink(
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(eq))
+                .setAudioProcessors(arrayOf(eq, crossfade))
                 .build()
+        )
     }
 
     /**
@@ -281,6 +306,11 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class Events : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED
+                )
+            ) updateCrossfade()
             if (events.containsAny(
                     Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
                     Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_POSITION_DISCONTINUITY

@@ -94,6 +94,7 @@ Bluetooth is treated as part of the playback experience, not only as an audio ou
   - Tune the values on real devices.
   - Memory budget: about 20 MB for the target buffer (`setTargetBufferBytes`), because FLAC at high resolution is large.
 - **Preloading and gaps:** the whole queue is in the player's playlist, so ExoPlayer prepares the next item ahead of time and plays MP3 and AAC gaplessly where the encoder delay and padding are tagged.
+- **Crossfade:** off by default. It blends inside the same player from audio already read ahead, rather than with a second player, which would read two files from the card at once.
 - **Screen off:** `setWakeMode(C.WAKE_MODE_LOCAL)`. The player runs in the foreground service, so it isn't throttled.
 - **Main thread:** no library scanning or artwork decoding on the player's thread or the main thread while playing.
 - **What the app can't fix:** stutter in the Bluetooth link itself (radio interference, codec bitrate, the head unit's own buffer) happens after the audio leaves the app. The spec records this as Known debt and tests for it, rather than claiming to fix it.
