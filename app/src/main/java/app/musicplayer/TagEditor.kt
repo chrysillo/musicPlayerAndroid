@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.Tag
+import org.jaudiotagger.tag.flac.FlacTag
 import org.jaudiotagger.tag.images.ArtworkFactory
 import org.jaudiotagger.tag.reference.PictureTypes
 import java.io.File
@@ -42,6 +44,21 @@ class TagEditor(private val ctx: Context) {
             // Genres as words ("Funk"), not the old ID3v1 numbers ("(5)") that many players show as-is.
             org.jaudiotagger.tag.TagOptionSingleton.getInstance().isWriteMp3GenresAsText = true
         }
+
+        /** Makes [jpeg] the tag's cover. A FLAC's is put together here, as jaudiotagger would decode it with ImageIO, which Android lacks. */
+        internal fun setCover(tag: Tag, jpeg: ByteArray, width: Int, height: Int) {
+            if (tag is FlacTag) {
+                tag.setField(tag.createArtworkField(jpeg, PictureTypes.DEFAULT_ID, "image/jpeg", "", width, height, 24, 0))
+                return
+            }
+            val art = ArtworkFactory.getNew()
+            art.binaryData = jpeg
+            art.mimeType = "image/jpeg"
+            art.pictureType = PictureTypes.DEFAULT_ID
+            art.width = width
+            art.height = height
+            tag.setField(art)
+        }
     }
 
     /** The fields of the file at [path], empty when unset, and whether it has a picture. */
@@ -71,14 +88,7 @@ class TagEditor(private val ctx: Context) {
             if (edit.removeArt || edit.art != null) tag.deleteArtworkField()
             edit.art?.let { bytes ->
                 val size = jpegSize(bytes)
-                val art = ArtworkFactory.getNew().apply {
-                    binaryData = bytes
-                    mimeType = "image/jpeg"
-                    pictureType = PictureTypes.DEFAULT_ID
-                    width = size.first
-                    height = size.second
-                }
-                tag.setField(art)
+                setCover(tag, bytes, size.first, size.second)
             }
             file.commit()
             // Written back in place; "wt" replaces the whole file.
