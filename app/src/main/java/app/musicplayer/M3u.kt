@@ -24,7 +24,7 @@ object M3u {
     fun decode(text: String, fallbackName: String): Playlist {
         var name = fallbackName
         val out = ArrayList<Entry>()
-        text.removePrefix("﻿").lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+        text.removePrefix("\uFEFF").lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
             when {
                 line.startsWith("#PLAYLIST:") -> line.substring(10).trim().takeIf { it.isNotEmpty() }?.let { name = it }
                 line.startsWith("#") -> {}
