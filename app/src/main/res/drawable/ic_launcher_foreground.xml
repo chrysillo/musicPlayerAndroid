@@ -2,21 +2,28 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Each shape is drawn in its lit colour, then its half below the diagonal again in its shaded colour. -->
     <!-- record -->
-    <path android:fillColor="#0C0E12"
-        android:pathData="M54,26a28,28 0 1,1 0,56a28,28 0 1,1 0,-56z" />
+    <path android:fillColor="#16181F"
+        android:pathData="M54,26C69.46,26 82,38.54 82,54C82,69.46 69.46,82 54,82C38.54,82 26,69.46 26,54C26,38.54 38.54,26 54,26Z" />
+    <path android:fillColor="#0C0E13"
+        android:pathData="M34.2,73.8L73.8,34.2C78.87,39.27 82,46.27 82,54C82,69.46 69.46,82 54,82C46.27,82 39.27,78.87 34.2,73.8Z" />
     <!-- light across the vinyl: a wide band and a brighter one inside it, on both sides -->
-    <path android:fillColor="#252A34"
-        android:pathData="M54,54L27.22,45.81A28,28 0 0,1 45.81,27.22ZM54,54L80.78,62.19A28,28 0 0,1 62.19,80.78Z" />
-    <path android:fillColor="#3A414F"
-        android:pathData="M54,54L30.52,38.75A28,28 0 0,1 38.75,30.52ZM54,54L77.48,69.25A28,28 0 0,1 69.25,77.48Z" />
+    <path android:fillColor="#2A303C"
+        android:pathData="M54,54L27.22,45.81A28,28 0 0,1 45.81,27.22Z" />
+    <path android:fillColor="#434B5B"
+        android:pathData="M54,54L30.52,38.75A28,28 0 0,1 38.75,30.52Z" />
+    <path android:fillColor="#222732"
+        android:pathData="M54,54L80.78,62.19A28,28 0 0,1 62.19,80.78Z" />
+    <path android:fillColor="#373E4C"
+        android:pathData="M54,54L77.48,69.25A28,28 0 0,1 69.25,77.48Z" />
     <!-- label, in shade below the same diagonal as the background -->
-    <path android:fillColor="#B5AE9F"
+    <path android:fillColor="#FFF6E6"
         android:pathData="M54,40a14,14 0 1,1 0,28a14,14 0 1,1 0,-28z" />
-    <path android:fillColor="#ECE7DB"
-        android:pathData="M44.1,63.9A14,14 0 0,1 63.9,44.1Z" />
+    <path android:fillColor="#D9CDB4"
+        android:pathData="M44.1,63.9A14,14 0 0,0 63.9,44.1Z" />
     <!-- play button -->
-    <path android:fillColor="#0C0E12"
-        android:strokeColor="#0C0E12" android:strokeWidth="0.9" android:strokeLineJoin="round"
+    <path android:fillColor="#12141A"
+        android:strokeColor="#12141A" android:strokeWidth="0.9" android:strokeLineJoin="round"
         android:pathData="M61.5,54L50.25,60.5V47.5Z" />
 </vector>
