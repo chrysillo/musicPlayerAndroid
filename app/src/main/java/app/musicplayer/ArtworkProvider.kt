@@ -41,6 +41,8 @@ class ArtworkProvider : ContentProvider() {
         // The "Play all" tile's picture: a play symbol, so it doesn't look like another folder.
         private const val PLAY_ALL = "icon-play-all"
         val PLAY_ALL_URI: Uri = BASE.buildUpon().appendPath(PLAY_ALL).build()
+        private const val SHUFFLE_ALL = "icon-shuffle-all"
+        val SHUFFLE_ALL_URI: Uri = BASE.buildUpon().appendPath(SHUFFLE_ALL).build()
     }
 
     override fun onCreate(): Boolean {
@@ -53,6 +55,7 @@ class ArtworkProvider : ContentProvider() {
         val ctx = context ?: throw FileNotFoundException()
         val id = uri.lastPathSegment ?: throw FileNotFoundException()
         if (id == PLAY_ALL) return playAllIcon(ctx)
+        if (id == SHUFFLE_ALL) return shuffleAllIcon(ctx)
         // Anything without a picture of its own gets a plain folder or note tile, not a blank one.
         return try { artFor(ctx, id) } catch (e: FileNotFoundException) {
             if (uri.getQueryParameter(NO_PLACEHOLDER) != null) throw e
@@ -92,6 +95,23 @@ class ArtworkProvider : ContentProvider() {
         if (!file.exists()) {
             val tmp = File(ctx.cacheDir, "play_all.tmp")
             ctx.resources.openRawResource(R.raw.play_all).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            tmp.renameTo(file)
+        }
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    /** The "Shuffle all" picture, in the colour and size of the "Play all" one, drawn once into the cache. */
+    private fun shuffleAllIcon(ctx: android.content.Context): ParcelFileDescriptor {
+        val file = File(ctx.cacheDir, "shuffle_all.png")
+        if (!file.exists()) {
+            val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            val icon = ctx.getDrawable(R.drawable.ic_shuffle_all) ?: throw FileNotFoundException()
+            val inset = SIZE / 3
+            icon.setBounds(inset, inset, SIZE - inset, SIZE - inset)
+            icon.setTint(0xFF202020.toInt())
+            icon.draw(android.graphics.Canvas(bmp))
+            val tmp = File(ctx.cacheDir, "shuffle_all.tmp")
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             tmp.renameTo(file)
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
@@ -168,7 +188,7 @@ class ArtworkProvider : ContentProvider() {
         }
     }
 
-    override fun getType(uri: Uri): String = if (uri == PLAY_ALL_URI) "image/png" else "image/jpeg"
+    override fun getType(uri: Uri): String = if (uri == PLAY_ALL_URI || uri == SHUFFLE_ALL_URI) "image/png" else "image/jpeg"
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0

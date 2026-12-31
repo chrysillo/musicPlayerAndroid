@@ -74,4 +74,21 @@ class LibraryIndexTest {
         assertEquals(emptyList<String>(), index.searchFolders("deftones", listOf("$phone/Music"), 10))
         assertEquals(emptyList<String>(), index.searchFolders("  ", emptyList(), 10))
     }
+
+    @Test fun albumsKeepToTheChosenFoldersAndTrackOrder() {
+        fun song(id: Long, path: String, artist: String, album: String, albumId: Long, n: Int) =
+            LibraryIndex.Track(id, path, "s$id", artist, album, 0, albumId, n)
+        val index = LibraryIndex(
+            listOf(
+                song(1, "/storage/emulated/0/M/a.mp3", "X", "One", 7, 2), song(2, "/storage/emulated/0/M/b.mp3", "X", "One", 7, 1),
+                song(3, "/storage/emulated/0/M/c.mp3", "X", "Mix", 8, 1), song(4, "/storage/emulated/0/M/d.mp3", "Y", "Mix", 8, 2),
+                song(5, "/storage/emulated/0/M/e.mp3", "X", "", 9, 0), song(6, "/storage/emulated/0/Other/f.mp3", "X", "Far", 10, 0)
+            ), emptyList()
+        )
+        val albums = index.albums(listOf("/storage/emulated/0/M")).associateBy { it.id }
+        assertEquals(setOf(7L, 8L), albums.keys)
+        assertEquals(listOf(2L, 1L), albums[7L]!!.tracks.map { it.id })
+        assertEquals("X", albums[7L]!!.artist)
+        assertEquals("", albums[8L]!!.artist)
+    }
 }

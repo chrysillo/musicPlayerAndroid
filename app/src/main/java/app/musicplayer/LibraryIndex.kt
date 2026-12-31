@@ -7,11 +7,14 @@ package app.musicplayer
 class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
     data class Track(
         val id: Long, val path: String, val title: String, val artist: String,
-        val album: String, val durationMs: Long
+        val album: String, val durationMs: Long, val albumId: Long = 0, val number: Int = 0
     ) {
         val dir: String get() = path.substringBeforeLast('/')
         val fileName: String get() = path.substringAfterLast('/')
     }
+
+    /** An album; [artist] is empty when its songs have different ones. */
+    data class Album(val id: Long, val name: String, val artist: String, val tracks: List<Track>)
 
     /** A storage volume: its top folder ("/storage/emulated/0", "/storage/9016-4EF8") and name. */
     data class Volume(val path: String, val name: String)
@@ -86,6 +89,17 @@ class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
         walk(dir)
         return out
     }
+
+    /** Every track inside [within] (all music when empty), in no particular order. */
+    fun tracksWithin(within: List<String>): List<Track> =
+        byId.values.filter { t -> within.isEmpty() || within.any { t.path.startsWith("$it/") } }
+
+    /** The albums inside [within], each with its tracks by number, then file name. Songs without an album are left out. */
+    fun albums(within: List<String>): List<Album> =
+        tracksWithin(within).filter { it.album.isNotBlank() }.groupBy { it.albumId }.map { (id, songs) ->
+            val sorted = songs.sortedWith(compareBy<Track> { it.number }.thenComparator { a, b -> MediaIds.natural(a.fileName, b.fileName) })
+            Album(id, sorted[0].album, sorted.map { it.artist }.distinct().singleOrNull().orEmpty(), sorted)
+        }
 
     /** How many tracks are in [dir] and everything below it. */
     fun countBelow(dir: String): Int = counts[dir] ?: 0

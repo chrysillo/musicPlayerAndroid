@@ -42,21 +42,36 @@ class MediaIdsTest {
 
     @Test fun playAllRoundTrips() {
         val folder = MediaIds.folder(uri)
-        assertEquals(folder, MediaIds.playAllFolder(MediaIds.playAll(folder)))
+        assertEquals(folder, MediaIds.playAllTarget(MediaIds.playAll(folder)))
         assertFalse(MediaIds.isValid(MediaIds.playAll(folder)))
     }
 
     @Test fun playAllRejectsNonFolders() {
-        assertNull(MediaIds.playAllFolder(MediaIds.playAll(MediaIds.track(uri))))
-        assertNull(MediaIds.playAllFolder(MediaIds.playAll(MediaIds.ROOT)))
-        assertNull(MediaIds.playAllFolder(MediaIds.folder(uri)))
+        assertNull(MediaIds.playAllTarget(MediaIds.playAll(MediaIds.track(uri))))
+        assertNull(MediaIds.playAllTarget(MediaIds.playAll(MediaIds.ROOT)))
+        assertNull(MediaIds.playAllTarget(MediaIds.folder(uri)))
     }
 
     @Test fun playlistIds() {
         assertEquals("Road trip", MediaIds.playlistOf(MediaIds.playlist("Road trip")))
-        assertEquals("Gym", MediaIds.playAllPlaylist(MediaIds.playAll(MediaIds.playlist("Gym"))))
+        assertEquals(MediaIds.playlist("Gym"), MediaIds.playAllTarget(MediaIds.playAll(MediaIds.playlist("Gym"))))
         org.junit.Assert.assertNull(MediaIds.playlistOf("l:../x"))
-        org.junit.Assert.assertNull(MediaIds.playAllPlaylist(MediaIds.playAll("d:/music")))
-        org.junit.Assert.assertNull(MediaIds.playAllFolder(MediaIds.playAll(MediaIds.playlist("Gym"))))
+        assertNull(MediaIds.playAllTarget(MediaIds.playAll("l:../x")))
+    }
+
+    @Test fun albumsAndAllSongsPlayAndShuffle() {
+        val album = MediaIds.album(-42)
+        assertEquals(-42L, MediaIds.albumOf(album))
+        assertNull(MediaIds.albumOf("a:x"))
+        assertEquals(album, MediaIds.playAllTarget(MediaIds.playAll(album)))
+        assertEquals(album, MediaIds.shuffleAllTarget(MediaIds.shuffleAll(album)))
+        assertEquals(MediaIds.ALL_SONGS, MediaIds.shuffleAllTarget(MediaIds.shuffleAll(MediaIds.ALL_SONGS)))
+        assertNull(MediaIds.shuffleAllTarget(MediaIds.playAll(album)))
+        assertNull(MediaIds.shuffleAllTarget(MediaIds.shuffleAll(MediaIds.track(uri))))
+    }
+
+    @Test fun groupIds() {
+        assertEquals("S0", MediaIds.groupOf(MediaIds.group(MediaIds.ALBUMS, "S0"), MediaIds.ALBUMS))
+        assertNull(MediaIds.groupOf(MediaIds.group(MediaIds.ALBUMS, "S0"), MediaIds.ALL_SONGS))
     }
 }

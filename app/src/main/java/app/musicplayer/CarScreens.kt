@@ -1,6 +1,8 @@
 package app.musicplayer
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -25,6 +27,8 @@ class CarScreens(
         // Android Auto layout hints: 1 is a list, 2 a grid.
         private const val STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
         private const val STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
+        // The same for one row, over its screen's hint.
+        private const val STYLE_ITEM = "android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT"
         private const val STYLE_LIST = 1
         private const val STYLE_GRID = 2
 
@@ -49,7 +53,10 @@ class CarScreens(
     fun children(parentId: String): List<MediaItem>? =
         playlistRows(parentId)
             ?: MediaIds.songsFolder(parentId)?.let(::songRows)
+            ?: albumRows(parentId)
+            ?: allSongRows(parentId)
             ?: (if (parentId == MediaIds.ROOT) root() else null)
+            ?: (if (parentId == MediaIds.FOLDERS) library.rootFolders().map(::queueable) else null)
             ?: (if (MediaIds.isValid(parentId)) library.children(parentId) else null)?.let { rows(parentId, it) }
 
     /** A car row: the Add to queue action, and for a folder whether its own screen is a grid or a list. */
@@ -61,10 +68,17 @@ class CarScreens(
         return item.buildUpon().setMediaMetadata(meta.build()).build()
     }
 
-    private fun playAllRow(id: String): MediaItem = MediaItem.Builder().setMediaId(id).setMediaMetadata(
-        MediaMetadata.Builder().setTitle("Play all")
+    /** The Play all and Shuffle all rows for [target]. */
+    private fun playRows(target: String): List<MediaItem> = listOf(
+        playRow(MediaIds.playAll(target), "Play all", ArtworkProvider.PLAY_ALL_URI), shuffleRow(target)
+    )
+
+    private fun shuffleRow(target: String) = playRow(MediaIds.shuffleAll(target), "Shuffle all", ArtworkProvider.SHUFFLE_ALL_URI)
+
+    private fun playRow(id: String, title: String, art: Uri): MediaItem = MediaItem.Builder().setMediaId(id).setMediaMetadata(
+        MediaMetadata.Builder().setTitle(title)
             .setIsBrowsable(false).setIsPlayable(true)
-            .setArtworkUri(ArtworkProvider.PLAY_ALL_URI).setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST).build()
+            .setArtworkUri(art).setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST).build()
     ).build()
 
     /**
@@ -77,7 +91,7 @@ class CarScreens(
         val single = if (parentId == MediaIds.ROOT) library.rootFolders().singleOrNull()?.mediaId else null
         val plan = CarRows.plan(parentId, single, folders.size, tracks.size)
         val art = plan.playAll?.let(ArtworkProvider::uriFor)
-        val playAll = plan.playAll?.let { playAllRow(MediaIds.playAll(it)) }
+        val play = plan.playAll?.let(::playRows).orEmpty()
         val songs = plan.songs?.let {
             MediaItem.Builder().setMediaId(it).setMediaMetadata(
                 MediaMetadata.Builder().setTitle("Songs")
@@ -87,45 +101,92 @@ class CarScreens(
             ).build()
         }
         val shown = if (songs != null) folders else children
-        return listOfNotNull(playAll) + shown.map(::queueable) + listOfNotNull(songs)
+        return play + shown.map(::queueable) + listOfNotNull(songs)
     }
 
     /**
-     * The first screen: the chosen music folders themselves, not what's inside them. Android Auto
-     * turns the first screen's folders into tabs along the top, so one folder ("Music") gives a
-     * single tab instead of a bar of subfolders; its own screen is then the grid. The build stamp
-     * goes under the first one, so the car shows which build is running.
+     * The first screen, whose rows Android Auto turns into tabs: the chosen music folders themselves
+     * (or one Music tab for them all, when they'd push the others out), then Playlists, Albums and
+     * All songs. The build stamp goes under the first one, so the car shows which build is running.
      */
-    private fun root(): List<MediaItem> = library.rootFolders().mapIndexed { i, item ->
-        val row = queueable(item)
-        if (i > 0) row else row.buildUpon().setMediaMetadata(
-            row.mediaMetadata.buildUpon().setSubtitle(BuildStamp.of(context)).build()
-        ).build()
-    } + listOfNotNull(playlistsTab())
-
-    /** The Playlists tab beside the music folder(s), once there's a playlist. */
-    private fun playlistsTab(): MediaItem? = if (playlists.isEmpty()) null else MediaItem.Builder()
-        .setMediaId(MediaIds.PLAYLISTS).setMediaMetadata(
-            MediaMetadata.Builder().setTitle("Playlists").setIsBrowsable(true).setIsPlayable(false)
-                .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
-                .setExtras(styleExtras(grid = true)).build()
-        ).build()
-
-    /** The playlist screens: the playlists as tiles (each a list), or one playlist's Play all and songs. */
-    private fun playlistRows(parentId: String): List<MediaItem>? {
-        if (parentId == MediaIds.PLAYLISTS) return playlists.list().map { s ->
-            val tile = library.playlistItem(s)
-            tile.buildUpon().setMediaMetadata(tile.mediaMetadata.buildUpon().setExtras(styleExtras(grid = false)).build()).build()
+    private fun root(): List<MediaItem> {
+        val folders = library.rootFolders()
+        val hasMusic = library.index().tracksWithin(library.folders()).isNotEmpty()
+        val others = listOfNotNull(
+            if (playlists.isEmpty()) null
+            else tab(MediaIds.PLAYLISTS, "Playlists", R.drawable.ic_tab_playlists, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, grid = true),
+            if (!hasMusic) null
+            else tab(MediaIds.ALBUMS, "Albums", R.drawable.ic_tab_albums, MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, grid = true),
+            if (!hasMusic) null
+            else tab(MediaIds.ALL_SONGS, "All songs", R.drawable.ic_art_track, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, grid = false)
+        )
+        val music = if (CarRows.foldersShareATab(folders.size, others.size))
+            listOf(tab(MediaIds.FOLDERS, "Music", R.drawable.ic_art_folder, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, grid = true))
+        else folders.map { f ->
+            val row = queueable(f)
+            row.buildUpon().setMediaMetadata(row.mediaMetadata.buildUpon().setArtworkUri(iconUri(R.drawable.ic_art_folder)).build()).build()
         }
+        return music.mapIndexed { i, row ->
+            if (i > 0) row else row.buildUpon().setMediaMetadata(
+                row.mediaMetadata.buildUpon().setSubtitle(BuildStamp.of(context)).build()
+            ).build()
+        } + others
+    }
+
+    private fun tab(id: String, title: String, icon: Int, type: Int, grid: Boolean): MediaItem =
+        MediaItem.Builder().setMediaId(id).setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(false)
+                .setArtworkUri(iconUri(icon)).setMediaType(type).setExtras(styleExtras(grid)).build()
+        ).build()
+
+    /** A tab's icon, which Android Auto tints itself. */
+    private fun iconUri(icon: Int): Uri = Uri.Builder().scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
+        .authority(context.packageName).appendPath("drawable").appendPath(context.resources.getResourceEntryName(icon)).build()
+
+    /** The album screens: the albums as tiles (by letter when there are many), or one album's songs. */
+    private fun albumRows(parentId: String): List<MediaItem>? {
+        MediaIds.albumOf(parentId)?.let { id -> return library.albumSongs(id)?.let { playRows(parentId) + it } }
+        return grouped(parentId, MediaIds.ALBUMS, grid = true) {
+            library.albums().map { a -> library.albumItem(a).withStyle(grid = false) }
+        }
+    }
+
+    /** All songs: Shuffle all, then the songs, by letter when there are many. */
+    private fun allSongRows(parentId: String): List<MediaItem>? {
+        val rows = grouped(parentId, MediaIds.ALL_SONGS, grid = false, library::allSongs) ?: return null
+        return if (parentId == MediaIds.ALL_SONGS && rows.isNotEmpty()) listOf(shuffleRow(MediaIds.ALL_SONGS)) + rows else rows
+    }
+
+    /** The screen [parentId] of the list [listId]: its items or its letters, or one letter's items; null if it's neither. */
+    private fun grouped(parentId: String, listId: String, grid: Boolean, load: () -> List<MediaItem>): List<MediaItem>? {
+        val key = MediaIds.groupOf(parentId, listId)
+        if (parentId != listId && key == null) return null
+        val items = load()
+        val groups = CarRows.groups(items.map { it.mediaMetadata.title.toString() })
+        if (key != null) return groups?.find { it.key == key }?.items?.map(items::get)
+        return groups?.map { g ->
+            MediaItem.Builder().setMediaId(MediaIds.group(listId, g.key)).setMediaMetadata(
+                MediaMetadata.Builder().setTitle(g.label).setIsBrowsable(true).setIsPlayable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                    // Letters are text-only rows, even on a screen that's otherwise a grid.
+                    .setExtras(styleExtras(grid).apply { putInt(STYLE_ITEM, STYLE_LIST) }).build()
+            ).build()
+        } ?: items
+    }
+
+    private fun MediaItem.withStyle(grid: Boolean): MediaItem =
+        buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(styleExtras(grid)).build()).build()
+
+    /** The playlist screens: the playlists as tiles (each a list), or one playlist's songs. */
+    private fun playlistRows(parentId: String): List<MediaItem>? {
+        if (parentId == MediaIds.PLAYLISTS) return playlists.list().map { library.playlistItem(it).withStyle(grid = false) }
         val id = MediaIds.playlistOf(parentId) ?: return null
         val songs = playlists.read(id)?.let { library.playlistSongs(it).filterNotNull() } ?: return null
         if (songs.isEmpty()) return emptyList()
-        return listOf(playAllRow(MediaIds.playAll(parentId))) + songs
+        return playRows(parentId) + songs
     }
 
-    /** The rows of a "Songs" tile: the folder's own tracks, as a list (its Play all is on the folder's screen). */
+    /** The rows of a "Songs" tile: the folder's own tracks, as a list (Play all and Shuffle all are on the folder's screen). */
     private fun songRows(folderId: String): List<MediaItem>? =
-        library.children(folderId)?.filterNot(Library::isFolderItem)?.let { tracks ->
-            rows(folderId, tracks).filterNot { MediaIds.playAllFolder(it.mediaId) != null }
-        }
+        library.children(folderId)?.filterNot(Library::isFolderItem)?.map(::queueable)
 }

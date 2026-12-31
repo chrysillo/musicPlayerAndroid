@@ -16,7 +16,10 @@ These have each come up and been checked. Don't reopen one unless Android Auto i
 |---|---|---|
 | Fullscreen toggle, or forcing fullscreen | **No.** The head unit and Android Auto decide. | Supply full-resolution artwork; the user expands the media card from Android Auto's own controls. |
 | Bigger now-playing artwork | **No.** Android Auto sets its size. | Full-resolution art; recent Android Auto versions also blur it into the background. |
-| Custom layout: tabs (Folders / Queue / Now playing), side panels, "Up next" beside now playing | **No.** Android Auto owns navigation and layout. | Its own browse, now-playing and queue screens. |
+| Tabs along the top, with icons (Library / Playlists / Albums / Folders) | **Yes, for browse screens** (seen in the car with another app: four tabs). Long names are cut off. | Each folder on the first screen becomes a tab, four at most. Ours: Music, Playlists (once one exists), Albums, All songs, with white vector icons. Several music folders share the Music tab when they'd push another out. To be confirmed in the car. |
+| Text-only list rows, with a "Shuffle all" row on top | **Yes** (seen in the car with another app). | Shuffle all sits after Play all in folders, playlists and albums, and heads All songs. It leaves the shuffle setting alone. To be confirmed in the car. |
+| All songs or all albums on one screen | **No, when there are many.** Media3 cuts a list off at 256 KB, roughly 250 rows. | Over 150, they're split by letter ("Sa – Sl" for a long one). To be confirmed in the car. |
+| Queue or Now playing as a tab, side panels, "Up next" beside now playing | **No.** Android Auto owns navigation and layout. | Its own now-playing and queue screens. |
 | Our colours and theme in the car | **No.** | Android Auto's own theme. |
 | Remove (✕) or reorder buttons in the queue | **No, in any Android Auto version.** Its queue only lets you tap a track to play it. | Edit the queue on the phone. |
 | A play button and a queue button on every row | **No.** No play button per row, and Add to queue (a custom browse action) doesn't show on Android Auto 18.1, even sent through Media3's own per-item command buttons. | Tap a track to play it; queue tracks on the phone. |
@@ -26,7 +29,7 @@ These have each come up and been checked. Don't reopen one unless Android Auto i
 | Tapping a folder opens it, not plays it | **Yes, done.** | Folders are browsable only. |
 | No › arrow on folder rows | **Only in a grid.** Lists always show it. | Folder screens are grids. |
 | Folders as a grid everywhere | **Yes, with a catch.** A screen that mixes tiles and list rows turns the tiles into a horizontal strip (seen on 18.1). | Folder screens are all tiles; a folder's own tracks sit behind a **Songs** tile, one tap further in. |
-| No bar of folders along the top | **Partly.** Android Auto turns the first screen's folders into tabs. | The car's first screen is the chosen music folder(s) themselves ("Music"), so there's one tab, not one per subfolder; the grid starts inside it. To be confirmed in the car. |
+| No bar of folders along the top | **Partly.** Android Auto turns the first screen's folders into tabs. | The car's first screen is the chosen music folder(s) themselves ("Music"), so there's one tab for them, not one per subfolder; the grid starts inside it. To be confirmed in the car. |
 | EQ chip or other extras on now playing | **No.** Only a few custom buttons, placed by Android Auto. | Shuffle and repeat buttons; EQ on the phone. |
 
 ## What the host shows
@@ -36,8 +39,8 @@ There are three kinds of screen, and the host owns the navigation between them (
 ### 1. Browse lists
 
 A screen is **all tiles or all list rows, never both** (mixed, Android Auto squeezes the tiles into a horizontal strip above the list, seen on 18.1):
-- **A folder with subfolders** is a **grid**: a "Play all" tile, a tile per subfolder, and, if the folder also holds tracks, a **"Songs"** tile that opens them.
-- **A folder of tracks only** (and a "Songs" screen) is a **list**: "Play all" (not on "Songs"), then the tracks.
+- **A folder with subfolders** is a **grid**: "Play all" and "Shuffle all" tiles, a tile per subfolder, and, if the folder also holds tracks, a **"Songs"** tile that opens them.
+- **A folder of tracks only** (and a "Songs" screen) is a **list**: "Play all" and "Shuffle all" (not on "Songs"), then the tracks.
 
 Each tile or row can have:
 
@@ -50,7 +53,7 @@ Each tile or row can have:
 
 A row is either:
 - **Browsable** (a folder): tapping opens it. In a list the host shows a chevron (›) on these; grid tiles have none.
-- **Playable** (a track, or the **Play all** row at the top of each folder): tapping plays it.
+- **Playable** (a track, or the **Play all** and **Shuffle all** rows at the top of each folder): tapping plays it.
 
 The app can set:
 - List or grid layout, for folders and tracks separately (content-style hints). Set per screen, as above. Never design a screen that mixes tiles and list rows.

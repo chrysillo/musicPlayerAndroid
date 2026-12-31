@@ -28,9 +28,24 @@ object MediaIds {
 
     fun isValid(id: String) = id == ROOT || uriOf(id) != null
 
-    // Android Auto's "Play all" row at the top of a folder: "p:" followed by the folder's id.
+    // Android Auto's "Play all" and "Shuffle all" rows: "p:" or "x:" followed by the id of what they play.
     private const val PLAY_ALL = "p:"
-    fun playAll(folderId: String) = PLAY_ALL + folderId
+    private const val SHUFFLE_ALL = "x:"
+    fun playAll(id: String) = PLAY_ALL + id
+    fun shuffleAll(id: String) = SHUFFLE_ALL + id
+
+    /** What a "Play all" id plays, or null if [id] isn't a valid one. */
+    fun playAllTarget(id: String): String? = target(id, PLAY_ALL)
+
+    /** What a "Shuffle all" id plays, or null if [id] isn't a valid one. */
+    fun shuffleAllTarget(id: String): String? = target(id, SHUFFLE_ALL)
+
+    private fun target(id: String, prefix: String): String? =
+        if (id.startsWith(prefix)) id.substring(prefix.length).takeIf(::isCollection) else null
+
+    /** Whether [id] is something that plays as a whole: a folder, a playlist, an album or all songs. */
+    private fun isCollection(id: String) =
+        id == ALL_SONGS || (isFolder(id) && uriOf(id) != null) || playlistOf(id) != null || albumOf(id) != null
 
     // Android Auto's "Songs" tile: a folder's own tracks, split off so folder screens hold only tiles.
     private const val SONGS = "s:"
@@ -49,13 +64,23 @@ object MediaIds {
     fun playlistOf(id: String): String? =
         if (id.startsWith(PLAYLIST)) id.substring(PLAYLIST.length).takeIf { it.isNotEmpty() && M3u.fileStem(it) == it } else null
 
-    /** The playlist a "Play all" id plays, or null if [id] isn't one. */
-    fun playAllPlaylist(id: String): String? =
-        if (id.startsWith(PLAY_ALL)) playlistOf(id.substring(PLAY_ALL.length)) else null
+    // The car's Music tab when it stands in for several music folders, its Albums and All songs tabs,
+    // and "a:" followed by an album's id in Android's media library.
+    const val FOLDERS = "folders"
+    const val ALBUMS = "albums"
+    const val ALL_SONGS = "songs"
+    private const val ALBUM = "a:"
+    fun album(id: Long) = ALBUM + id
 
-    /** The folder a "Play all" id plays, or null if [id] isn't a valid one. */
-    fun playAllFolder(id: String): String? =
-        if (id.startsWith(PLAY_ALL)) id.substring(PLAY_ALL.length).takeIf { isFolder(it) && uriOf(it) != null } else null
+    /** The album id inside an album media id, or null if [id] isn't a valid one. */
+    fun albumOf(id: String): Long? = if (id.startsWith(ALBUM)) id.substring(ALBUM.length).toLongOrNull() else null
+
+    // Part of a long car list: "g:", the list's id, "/" and the part's key (see CarRows.groups).
+    private const val GROUP = "g:"
+    fun group(list: String, key: String) = "$GROUP$list/$key"
+
+    /** The key of the part of [list] that [id] names, or null if it isn't one. */
+    fun groupOf(id: String, list: String): String? = "$GROUP$list/".let { if (id.startsWith(it)) id.substring(it.length) else null }
 
     /** A file name without its extension, for a track's title until its tags are read. */
     fun title(fileName: String): String {
