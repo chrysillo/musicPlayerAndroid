@@ -16,7 +16,7 @@ object CarRows {
         id?.takeIf { (MediaIds.isFolder(it) || MediaIds.isTrack(it)) && MediaIds.isValid(it) }
 
     // The most tabs before several music folders share one.
-    const val MAX_TABS = 2
+    const val MAX_TABS = 3
 
     /** Whether the music folders share one Music tab, as a tab each, with the [others], would be over [MAX_TABS]. */
     fun foldersShareATab(folders: Int, others: Int): Boolean = folders > 1 && folders + others > MAX_TABS

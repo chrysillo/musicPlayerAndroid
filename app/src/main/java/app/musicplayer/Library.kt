@@ -133,7 +133,7 @@ class Library(context: Context) {
         val cols = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION
-        )
+        ) + if (Build.VERSION.SDK_INT >= 30) arrayOf(MediaStore.Audio.Media.GENRE) else emptyArray()
         val out = ArrayList<LibraryIndex.Track>()
         try {
             app.contentResolver.query(uri, cols, null, null, null)?.use { c ->
@@ -143,7 +143,8 @@ class Library(context: Context) {
                     out.add(
                         LibraryIndex.Track(
                             c.getLong(0), path, c.getString(2)?.ifBlank { null } ?: MediaIds.title(path.substringAfterLast('/')),
-                            artist, c.getString(4).orEmpty().let { if (it == MediaStore.UNKNOWN_STRING) "" else it }, c.getLong(5)
+                            artist, c.getString(4).orEmpty().let { if (it == MediaStore.UNKNOWN_STRING) "" else it }, c.getLong(5),
+                            if (c.columnCount > 6) c.getString(6).orEmpty() else ""
                         )
                     )
                 }
@@ -255,6 +256,18 @@ class Library(context: Context) {
         MediaIds.isFolder(id) -> MediaIds.uriOf(id)?.let { index().tracksBelow(it, limit) } ?: emptyList()
         else -> emptyList()
     }
+
+    // ---- Genres, for Android Auto ----
+
+    fun genres(): List<LibraryIndex.Genre> = index().genres(folders())
+
+    fun genreSongs(key: String): List<MediaItem>? = genres().find { it.key == key }?.tracks?.map(::trackFrom)
+
+    /** A genre's tile: browsed only, with its first song's artwork. */
+    fun genreItem(g: LibraryIndex.Genre): MediaItem = MediaItem.Builder().setMediaId(MediaIds.genre(g.key)).setMediaMetadata(
+        MediaMetadata.Builder().setTitle(g.name).setIsBrowsable(true).setIsPlayable(false)
+            .setArtworkUri(ArtworkProvider.uriFor(songId(g.tracks[0]))).setMediaType(MediaMetadata.MEDIA_TYPE_GENRE).build()
+    ).build()
 
     // ---- Playlists ----
 

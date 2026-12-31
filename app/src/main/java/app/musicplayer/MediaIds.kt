@@ -43,9 +43,9 @@ object MediaIds {
     private fun target(id: String, prefix: String): String? =
         if (id.startsWith(prefix)) id.substring(prefix.length).takeIf(::isCollection) else null
 
-    /** Whether [id] is something that plays as a whole: a folder or a playlist. */
+    /** Whether [id] is something that plays as a whole: a folder, a playlist or a genre. */
     private fun isCollection(id: String) =
-        (isFolder(id) && uriOf(id) != null) || playlistOf(id) != null
+        (isFolder(id) && uriOf(id) != null) || playlistOf(id) != null || genreOf(id) != null
 
     // Android Auto's "Songs" tile: a folder's own tracks, split off so folder screens hold only tiles.
     private const val SONGS = "s:"
@@ -63,6 +63,15 @@ object MediaIds {
     /** The playlist id inside a playlist media id, or null if [id] isn't a valid one. */
     fun playlistOf(id: String): String? =
         if (id.startsWith(PLAYLIST)) id.substring(PLAYLIST.length).takeIf { it.isNotEmpty() && M3u.fileStem(it) == it } else null
+
+    // Genres: the car's Genres tab, and "g:" followed by a genre's key.
+    const val GENRES = "genres"
+    private const val GENRE = "g:"
+    fun genre(key: String) = GENRE + key
+
+    /** The genre key inside a genre media id, or null if [id] isn't a valid one. */
+    fun genreOf(id: String): String? =
+        if (id.startsWith(GENRE)) id.substring(GENRE.length).takeIf { it.isNotEmpty() && LibraryIndex.genreKey(it) == it } else null
 
     // The car's Music tab when it stands in for several music folders.
     const val FOLDERS = "folders"

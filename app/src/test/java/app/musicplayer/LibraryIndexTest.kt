@@ -74,4 +74,18 @@ class LibraryIndexTest {
         assertEquals(emptyList<String>(), index.searchFolders("deftones", listOf("$phone/Music"), 10))
         assertEquals(emptyList<String>(), index.searchFolders("  ", emptyList(), 10))
     }
+
+    @Test fun genresMergeSpellingsAndKeepToTheChosenFolders() {
+        fun song(id: Long, dir: String, artist: String, genre: String) =
+            LibraryIndex.Track(id, "/storage/emulated/0/$dir/$id.mp3", "s$id", artist, "", 0, genre)
+        val index = LibraryIndex(
+            listOf(
+                song(1, "M", "B", "Pop / Rock"), song(2, "M", "A", "Pop/Rock"), song(3, "M", "C", "Pop/Rock"),
+                song(4, "M", "A", "Jazz, Blues"), song(5, "M", "A", "Jazz, Jazz"), song(6, "M", "A", ""), song(7, "Other", "A", "Folk")
+            ), emptyList()
+        )
+        val genres = index.genres(listOf("/storage/emulated/0/M"))
+        assertEquals(listOf("Blues", "Jazz", "Pop/Rock"), genres.map { it.name })
+        assertEquals(listOf(listOf(4L), listOf(4L, 5L), listOf(2L, 1L, 3L)), genres.map { g -> g.tracks.map { it.id } })
+    }
 }

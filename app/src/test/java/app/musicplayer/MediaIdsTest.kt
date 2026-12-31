@@ -65,4 +65,13 @@ class MediaIdsTest {
         assertNull(MediaIds.shuffleAllTarget(MediaIds.playAll(folder)))
         assertNull(MediaIds.shuffleAllTarget(MediaIds.shuffleAll(MediaIds.track(uri))))
     }
+
+    @Test fun genreIds() {
+        val genre = MediaIds.genre("poprock")
+        assertEquals("poprock", MediaIds.genreOf(genre))
+        assertEquals(genre, MediaIds.playAllTarget(MediaIds.playAll(genre)))
+        assertEquals(genre, MediaIds.shuffleAllTarget(MediaIds.shuffleAll(genre)))
+        assertNull(MediaIds.genreOf("g:"))
+        assertNull(MediaIds.genreOf("g:Pop/Rock"))
+    }
 }

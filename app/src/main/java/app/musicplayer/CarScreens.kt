@@ -50,6 +50,7 @@ class CarScreens(
     /** The rows of the car screen [parentId], or null if it isn't one. */
     fun children(parentId: String): List<MediaItem>? =
         playlistRows(parentId)
+            ?: genreRows(parentId)
             ?: MediaIds.songsFolder(parentId)?.let(::songRows)
             ?: (if (parentId == MediaIds.ROOT) root() else null)
             ?: (if (parentId == MediaIds.FOLDERS) library.rootFolders().map(::queueable) else null)
@@ -102,15 +103,16 @@ class CarScreens(
 
     /**
      * The first screen, whose rows Android Auto turns into tabs: the chosen music folders themselves
-     * (or one Music tab for them all, when there are too many), then Playlists. No Albums or All
-     * songs: Android Auto only has room for four tabs. The build stamp goes under the first one, so the car
-     * shows which build is running.
+     * (or one Music tab for them all, when there are too many), then Playlists and Genres.
+     * The build stamp goes under the first one, so the car shows which build is running.
      */
     private fun root(): List<MediaItem> {
         val folders = library.rootFolders()
         val others = listOfNotNull(
             if (playlists.isEmpty()) null
-            else tab(MediaIds.PLAYLISTS, "Playlists", R.drawable.ic_tab_playlists, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, grid = true)
+            else tab(MediaIds.PLAYLISTS, "Playlists", R.drawable.ic_tab_playlists, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, grid = true),
+            if (library.genres().isEmpty()) null
+            else tab(MediaIds.GENRES, "Genres", R.drawable.ic_tab_genres, MediaMetadata.MEDIA_TYPE_FOLDER_GENRES, grid = true)
         )
         val music = if (CarRows.foldersShareATab(folders.size, others.size))
             listOf(tab(MediaIds.FOLDERS, "Music", R.drawable.ic_art_folder, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, grid = true))
@@ -145,6 +147,12 @@ class CarScreens(
         val songs = playlists.read(id)?.let { library.playlistSongs(it).filterNotNull() } ?: return null
         if (songs.isEmpty()) return emptyList()
         return playRows(parentId) + songs
+    }
+
+    /** The genre screens: the genres as tiles (each a list), or one genre's songs. */
+    private fun genreRows(parentId: String): List<MediaItem>? {
+        if (parentId == MediaIds.GENRES) return library.genres().map { library.genreItem(it).withStyle(grid = false) }
+        return MediaIds.genreOf(parentId)?.let(library::genreSongs)?.let { playRows(parentId) + it }
     }
 
     /** The rows of a "Songs" tile: the folder's own tracks, as a list (Play all and Shuffle all are on the folder's screen). */

@@ -7,11 +7,14 @@ package app.musicplayer
 class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
     data class Track(
         val id: Long, val path: String, val title: String, val artist: String,
-        val album: String, val durationMs: Long
+        val album: String, val durationMs: Long, val genre: String = ""
     ) {
         val dir: String get() = path.substringBeforeLast('/')
         val fileName: String get() = path.substringAfterLast('/')
     }
+
+    /** A genre; [key] is the same however its name is spelled ("Pop/Rock", "Pop / Rock"). */
+    data class Genre(val key: String, val name: String, val tracks: List<Track>)
 
     /** A storage volume: its top folder ("/storage/emulated/0", "/storage/9016-4EF8") and name. */
     data class Volume(val path: String, val name: String)
@@ -87,6 +90,31 @@ class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
         return out
     }
 
+    /**
+     * The genres inside [within] (all music when empty), by name, each with its tracks by artist, then
+     * title. A song tagged with several is in each; one without a genre is in none.
+     */
+    fun genres(within: List<String>): List<Genre> {
+        val names = HashMap<String, MutableList<String>>()
+        val songs = HashMap<String, MutableSet<Track>>()
+        for (t in byId.values) {
+            if (within.isNotEmpty() && within.none { t.path.startsWith("$it/") }) continue
+            for (name in t.genre.split(',', ';').map(String::trim)) {
+                val key = genreKey(name).ifEmpty { continue }
+                names.getOrPut(key) { ArrayList() }.add(name)
+                songs.getOrPut(key) { LinkedHashSet() }.add(t)
+            }
+        }
+        return songs.map { (key, tracks) ->
+            // The spelling most songs use.
+            val name = names.getValue(key).groupingBy { it }.eachCount().entries
+                .sortedWith(compareBy({ -it.value }, { it.key })).first().key
+            Genre(key, name, tracks.sortedWith { a, b ->
+                MediaIds.natural(a.artist, b.artist).let { if (it != 0) it else MediaIds.natural(a.title, b.title) }
+            })
+        }.sortedWith { a, b -> MediaIds.natural(a.name, b.name) }
+    }
+
     /** How many tracks are in [dir] and everything below it. */
     fun countBelow(dir: String): Int = counts[dir] ?: 0
 
@@ -131,6 +159,9 @@ class LibraryIndex(tracks: List<Track>, volumes: List<Volume>) {
     }
 
     companion object {
+        /** A genre's name without case, spaces or punctuation. */
+        fun genreKey(name: String) = name.lowercase().filter(Char::isLetterOrDigit)
+
         /** The volume a path sits on when Android doesn't say: "/storage/emulated/0" or "/storage/<id>". */
         fun guessVolume(path: String): String? {
             val parts = path.split('/')
