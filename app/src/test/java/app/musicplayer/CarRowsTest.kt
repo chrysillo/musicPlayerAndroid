@@ -54,7 +54,8 @@ class CarRowsTest {
 
     @Test fun foldersShareATabOnlyWhenTheyWouldPushOthersOut() {
         assertEquals(false, CarRows.foldersShareATab(1, 1))
-        assertEquals(false, CarRows.foldersShareATab(3, 1))
-        assertEquals(true, CarRows.foldersShareATab(4, 1))
+        assertEquals(false, CarRows.foldersShareATab(2, 0))
+        assertEquals(true, CarRows.foldersShareATab(2, 1))
+        assertEquals(true, CarRows.foldersShareATab(3, 0))
     }
 }

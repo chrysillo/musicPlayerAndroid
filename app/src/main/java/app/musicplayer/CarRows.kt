@@ -15,10 +15,10 @@ object CarRows {
     fun queueTarget(id: String?): String? =
         id?.takeIf { (MediaIds.isFolder(it) || MediaIds.isTrack(it)) && MediaIds.isValid(it) }
 
-    // The most tabs Android Auto shows.
-    const val MAX_TABS = 4
+    // The most tabs we use. Android Auto shows four; the other two are left free.
+    const val MAX_TABS = 2
 
-    /** Whether the music folders share one Music tab, as a tab each would push the [others] out. */
+    /** Whether the music folders share one Music tab, as a tab each, with the [others], would be over [MAX_TABS]. */
     fun foldersShareATab(folders: Int, others: Int): Boolean = folders > 1 && folders + others > MAX_TABS
 
     /** How one Android Auto screen is laid out. */

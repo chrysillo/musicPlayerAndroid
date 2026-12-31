@@ -102,8 +102,8 @@ class CarScreens(
 
     /**
      * The first screen, whose rows Android Auto turns into tabs: the chosen music folders themselves
-     * (or one Music tab for them all, when they'd push Playlists out), then Playlists. No Albums or All
-     * songs: there's only room for four tabs. The build stamp goes under the first one, so the car
+     * (or one Music tab for them all, when there are too many), then Playlists. No Albums or All
+     * songs: Android Auto only has room for four tabs. The build stamp goes under the first one, so the car
      * shows which build is running.
      */
     private fun root(): List<MediaItem> {
