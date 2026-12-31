@@ -59,19 +59,10 @@ class MediaIdsTest {
         assertNull(MediaIds.playAllTarget(MediaIds.playAll("l:../x")))
     }
 
-    @Test fun albumsAndAllSongsPlayAndShuffle() {
-        val album = MediaIds.album(-42)
-        assertEquals(-42L, MediaIds.albumOf(album))
-        assertNull(MediaIds.albumOf("a:x"))
-        assertEquals(album, MediaIds.playAllTarget(MediaIds.playAll(album)))
-        assertEquals(album, MediaIds.shuffleAllTarget(MediaIds.shuffleAll(album)))
-        assertEquals(MediaIds.ALL_SONGS, MediaIds.shuffleAllTarget(MediaIds.shuffleAll(MediaIds.ALL_SONGS)))
-        assertNull(MediaIds.shuffleAllTarget(MediaIds.playAll(album)))
+    @Test fun shuffleAllRoundTrips() {
+        val folder = MediaIds.folder(uri)
+        assertEquals(folder, MediaIds.shuffleAllTarget(MediaIds.shuffleAll(folder)))
+        assertNull(MediaIds.shuffleAllTarget(MediaIds.playAll(folder)))
         assertNull(MediaIds.shuffleAllTarget(MediaIds.shuffleAll(MediaIds.track(uri))))
-    }
-
-    @Test fun groupIds() {
-        assertEquals("S0", MediaIds.groupOf(MediaIds.group(MediaIds.ALBUMS, "S0"), MediaIds.ALBUMS))
-        assertNull(MediaIds.groupOf(MediaIds.group(MediaIds.ALBUMS, "S0"), MediaIds.ALL_SONGS))
     }
 }

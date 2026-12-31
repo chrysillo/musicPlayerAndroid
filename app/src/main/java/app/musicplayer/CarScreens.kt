@@ -27,8 +27,6 @@ class CarScreens(
         // Android Auto layout hints: 1 is a list, 2 a grid.
         private const val STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
         private const val STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
-        // The same for one row, over its screen's hint.
-        private const val STYLE_ITEM = "android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT"
         private const val STYLE_LIST = 1
         private const val STYLE_GRID = 2
 
@@ -53,8 +51,6 @@ class CarScreens(
     fun children(parentId: String): List<MediaItem>? =
         playlistRows(parentId)
             ?: MediaIds.songsFolder(parentId)?.let(::songRows)
-            ?: albumRows(parentId)
-            ?: allSongRows(parentId)
             ?: (if (parentId == MediaIds.ROOT) root() else null)
             ?: (if (parentId == MediaIds.FOLDERS) library.rootFolders().map(::queueable) else null)
             ?: (if (MediaIds.isValid(parentId)) library.children(parentId) else null)?.let { rows(parentId, it) }
@@ -106,19 +102,15 @@ class CarScreens(
 
     /**
      * The first screen, whose rows Android Auto turns into tabs: the chosen music folders themselves
-     * (or one Music tab for them all, when they'd push the others out), then Playlists, Albums and
-     * All songs. The build stamp goes under the first one, so the car shows which build is running.
+     * (or one Music tab for them all, when they'd push Playlists out), then Playlists. No Albums or All
+     * songs: there's only room for four tabs. The build stamp goes under the first one, so the car
+     * shows which build is running.
      */
     private fun root(): List<MediaItem> {
         val folders = library.rootFolders()
-        val hasMusic = library.index().tracksWithin(library.folders()).isNotEmpty()
         val others = listOfNotNull(
             if (playlists.isEmpty()) null
-            else tab(MediaIds.PLAYLISTS, "Playlists", R.drawable.ic_tab_playlists, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, grid = true),
-            if (!hasMusic) null
-            else tab(MediaIds.ALBUMS, "Albums", R.drawable.ic_tab_albums, MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, grid = true),
-            if (!hasMusic) null
-            else tab(MediaIds.ALL_SONGS, "All songs", R.drawable.ic_art_track, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, grid = false)
+            else tab(MediaIds.PLAYLISTS, "Playlists", R.drawable.ic_tab_playlists, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, grid = true)
         )
         val music = if (CarRows.foldersShareATab(folders.size, others.size))
             listOf(tab(MediaIds.FOLDERS, "Music", R.drawable.ic_art_folder, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, grid = true))
@@ -142,37 +134,6 @@ class CarScreens(
     /** A tab's icon, which Android Auto tints itself. */
     private fun iconUri(icon: Int): Uri = Uri.Builder().scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
         .authority(context.packageName).appendPath("drawable").appendPath(context.resources.getResourceEntryName(icon)).build()
-
-    /** The album screens: the albums as tiles (by letter when there are many), or one album's songs. */
-    private fun albumRows(parentId: String): List<MediaItem>? {
-        MediaIds.albumOf(parentId)?.let { id -> return library.albumSongs(id)?.let { playRows(parentId) + it } }
-        return grouped(parentId, MediaIds.ALBUMS, grid = true) {
-            library.albums().map { a -> library.albumItem(a).withStyle(grid = false) }
-        }
-    }
-
-    /** All songs: Shuffle all, then the songs, by letter when there are many. */
-    private fun allSongRows(parentId: String): List<MediaItem>? {
-        val rows = grouped(parentId, MediaIds.ALL_SONGS, grid = false, library::allSongs) ?: return null
-        return if (parentId == MediaIds.ALL_SONGS && rows.isNotEmpty()) listOf(shuffleRow(MediaIds.ALL_SONGS)) + rows else rows
-    }
-
-    /** The screen [parentId] of the list [listId]: its items or its letters, or one letter's items; null if it's neither. */
-    private fun grouped(parentId: String, listId: String, grid: Boolean, load: () -> List<MediaItem>): List<MediaItem>? {
-        val key = MediaIds.groupOf(parentId, listId)
-        if (parentId != listId && key == null) return null
-        val items = load()
-        val groups = CarRows.groups(items.map { it.mediaMetadata.title.toString() })
-        if (key != null) return groups?.find { it.key == key }?.items?.map(items::get)
-        return groups?.map { g ->
-            MediaItem.Builder().setMediaId(MediaIds.group(listId, g.key)).setMediaMetadata(
-                MediaMetadata.Builder().setTitle(g.label).setIsBrowsable(true).setIsPlayable(false)
-                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
-                    // Letters are text-only rows, even on a screen that's otherwise a grid.
-                    .setExtras(styleExtras(grid).apply { putInt(STYLE_ITEM, STYLE_LIST) }).build()
-            ).build()
-        } ?: items
-    }
 
     private fun MediaItem.withStyle(grid: Boolean): MediaItem =
         buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(styleExtras(grid)).build()).build()
