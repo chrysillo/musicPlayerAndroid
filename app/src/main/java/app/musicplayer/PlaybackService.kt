@@ -409,16 +409,9 @@ class PlaybackService : MediaLibraryService() {
     private fun playlistQueue(id: String): List<MediaItem> =
         playlists.read(id)?.let { library.playlistSongs(it).filterNotNull().map { s -> Library.queueItem(s) } }.orEmpty()
 
-    /** The songs of a playlist, an album, a folder or the whole library, ready for the queue. */
-    private fun collection(id: String): List<MediaItem> {
-        val album = MediaIds.albumOf(id)
-        return when {
-            // Only ever shuffled, so a library over the limit gives a random part of it.
-            id == MediaIds.ALL_SONGS -> library.allSongs().shuffled().take(QueueState.MAX_TRACKS).map { Library.queueItem(it) }
-            album != null -> library.albumSongs(album).orEmpty().map { Library.queueItem(it) }
-            else -> MediaIds.playlistOf(id)?.let(::playlistQueue) ?: library.tracks(id)
-        }
-    }
+    /** The songs of a playlist or a folder, ready for the queue. */
+    private fun collection(id: String): List<MediaItem> =
+        MediaIds.playlistOf(id)?.let(::playlistQueue) ?: library.tracks(id)
 
     // Search results kept for the controller that asked, until it asks again.
     private val searches = java.util.concurrent.ConcurrentHashMap<String, List<MediaItem>>()
@@ -524,7 +517,7 @@ class PlaybackService : MediaLibraryService() {
                     // Dealt here, leaving the shuffle setting alone, so Play all still plays in order.
                     MediaIds.shuffleAllTarget(id) != null -> collection(MediaIds.shuffleAllTarget(id)!!).shuffled()
                     MediaIds.playAllTarget(id) != null -> collection(MediaIds.playAllTarget(id)!!)
-                    MediaIds.playlistOf(id) != null || MediaIds.albumOf(id) != null -> collection(id)
+                    MediaIds.playlistOf(id) != null -> collection(id)
                     !MediaIds.isValid(id) -> emptyList()
                     MediaIds.isFolder(id) -> library.tracks(id)
                     else -> listOfNotNull(library.item(id)?.let { Library.queueItem(it) })
