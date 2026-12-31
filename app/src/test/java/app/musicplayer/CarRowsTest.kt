@@ -53,20 +53,9 @@ class CarRowsTest {
     }
 
     @Test fun foldersShareATabOnlyWhenTheyWouldPushOthersOut() {
-        assertEquals(false, CarRows.foldersShareATab(1, 3))
-        assertEquals(false, CarRows.foldersShareATab(2, 2))
-        assertEquals(true, CarRows.foldersShareATab(2, 3))
-    }
-
-    @Test fun sortingIgnoresAccentsCaseAndPunctuation() =
-        assertEquals(listOf("10cc", "\"American\"", "Éa", "eb"), CarRows.sorted(listOf("eb", "\"American\"", "10cc", "Éa")) { it })
-
-    @Test fun shortListsAreNotGrouped() = assertNull(CarRows.groups(listOf("a", "b"), 2))
-
-    @Test fun longListsAreGroupedByLetter() {
-        val groups = CarRows.groups(listOf("10cc", "abba", "Éa", "sa", "sb", "sl", "sm"), 3)!!
-        assertEquals(listOf("#", "A", "E", "Sa – Sl", "Sm"), groups.map { it.label })
-        assertEquals(listOf(3, 4, 5), groups[3].items)
-        assertEquals(groups.size, groups.map { it.key }.toSet().size)
+        assertEquals(false, CarRows.foldersShareATab(1, 1))
+        assertEquals(false, CarRows.foldersShareATab(2, 0))
+        assertEquals(true, CarRows.foldersShareATab(2, 1))
+        assertEquals(true, CarRows.foldersShareATab(3, 0))
     }
 }

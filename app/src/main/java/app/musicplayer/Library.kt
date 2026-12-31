@@ -132,8 +132,7 @@ class Library(context: Context) {
         else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val cols = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.TRACK
+            MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION
         )
         val out = ArrayList<LibraryIndex.Track>()
         try {
@@ -144,8 +143,7 @@ class Library(context: Context) {
                     out.add(
                         LibraryIndex.Track(
                             c.getLong(0), path, c.getString(2)?.ifBlank { null } ?: MediaIds.title(path.substringAfterLast('/')),
-                            artist, c.getString(4).orEmpty().let { if (it == MediaStore.UNKNOWN_STRING) "" else it }, c.getLong(5),
-                            c.getLong(6), c.getInt(7)
+                            artist, c.getString(4).orEmpty().let { if (it == MediaStore.UNKNOWN_STRING) "" else it }, c.getLong(5)
                         )
                     )
                 }
@@ -257,23 +255,6 @@ class Library(context: Context) {
         MediaIds.isFolder(id) -> MediaIds.uriOf(id)?.let { index().tracksBelow(it, limit) } ?: emptyList()
         else -> emptyList()
     }
-
-    // ---- Albums and all songs, for Android Auto ----
-
-    /** Every song in the chosen music folders, by title. */
-    fun allSongs(): List<MediaItem> =
-        CarRows.sorted(index().tracksWithin(folders())) { it.title }.map(::trackFrom)
-
-    /** The albums in the chosen music folders, by name. */
-    fun albums(): List<LibraryIndex.Album> = CarRows.sorted(index().albums(folders())) { it.name }
-
-    fun albumSongs(id: Long): List<MediaItem>? = index().albums(folders()).find { it.id == id }?.tracks?.map(::trackFrom)
-
-    /** An album's tile: browsed only, with its first song's artwork. */
-    fun albumItem(a: LibraryIndex.Album): MediaItem = MediaItem.Builder().setMediaId(MediaIds.album(a.id)).setMediaMetadata(
-        MediaMetadata.Builder().setTitle(a.name).setSubtitle(a.artist.ifBlank { null }).setIsBrowsable(true).setIsPlayable(false)
-            .setArtworkUri(ArtworkProvider.uriFor(songId(a.tracks[0]))).setMediaType(MediaMetadata.MEDIA_TYPE_ALBUM).build()
-    ).build()
 
     // ---- Playlists ----
 
